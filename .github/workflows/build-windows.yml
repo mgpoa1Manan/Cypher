@@ -1,0 +1,36 @@
+name: Build Cypher (Windows)
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Version from tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+      - name: Install
+        run: npm install --no-audit --no-fund
+      - name: Build (manual run)
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        run: npm run dist:win
+      - name: Build and publish release (tag run)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: npm run release:win
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cypher-Windows
+          path: |
+            release/Cypher-Setup.exe
+            release/Cypher-portable.exe
+            release/latest.yml
