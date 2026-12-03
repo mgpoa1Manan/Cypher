@@ -1,0 +1,17 @@
+{
+  "short_name": "CYPHER",
+  "name": "CYPHER - Ultron AI Desktop Assistant & God's Eye",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64 32x32 24x24 16x16",
+      "type": "image/x-icon"
+    }
+  ],
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#000000",
+  "background_color": "#000000",
+  "description": "Tactical AI desktop assistant with real-time God's Eye satellite intelligence, voice recognition, and offline execution capabilities."
+}

@@ -1,0 +1,101 @@
+{
+  "name": "cypher-windows-assistant",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "tsx server.ts",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
+    "start": "node dist/server.cjs",
+    "lint": "tsc --noEmit",
+    "electron": "electron electron/main.cjs",
+    "electron:dev": "cross-env ELECTRON_START_URL=http://localhost:3000 electron electron/main.cjs",
+    "dist:win": "npm run build && electron-builder --win --x64 --publish never",
+    "release:win": "npm run build && electron-builder --win --x64 --publish always"
+  },
+  "dependencies": {
+    "@google/genai": "^2.4.0",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "autoprefixer": "^10.4.21",
+    "esbuild": "^0.25.0",
+    "tailwindcss": "^4.1.14",
+    "tsx": "^4.21.0",
+    "typescript": "~5.8.2",
+    "@types/express": "^4.17.21",
+    "@mediapipe/tasks-vision": "^1.0.1",
+    "@tailwindcss/vite": "^4.1.14",
+    "@types/three": "^0.185.4",
+    "@vitejs/plugin-react": "^5.0.4",
+    "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "three": "^0.185.1",
+    "vite": "^6.2.3",
+    "electron": "^38.0.0",
+    "electron-builder": "^26.0.0",
+    "cross-env": "^7.0.3"
+  },
+  "description": "CYPHER - notch AI assistant",
+  "author": "Cypher",
+  "build": {
+    "appId": "com.cypher.assistant",
+    "productName": "Cypher",
+    "copyright": "Cypher",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "publisherName": "Cypher"
+    },
+    "portable": {
+      "artifactName": "Cypher-portable.exe"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Cypher",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Cypher-Setup.exe",
+      "uninstallDisplayName": "Cypher"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "releaseType": "release"
+      }
+    ]
+  }
+}

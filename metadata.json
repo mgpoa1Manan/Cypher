@@ -1,0 +1,12 @@
+{
+  "name": "Cypher Everywhere",
+  "description": "A calm, refined, futuristic desktop voice assistant with deep planetary strata zoom, interactive Google Earth, and direct command execution.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

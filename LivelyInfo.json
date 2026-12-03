@@ -1,0 +1,12 @@
+{
+  "AppVersion": "1.0.0.0",
+  "Title": "Cypher Holographic Assistant",
+  "Thumbnail": "fonts/preview.jpg",
+  "Preview": "fonts/preview.jpg",
+  "Desc": "Futuristic kinetic holographic AI assistant & OSINT Earth globe dynamic wallpaper for Windows Lively Wallpaper",
+  "Author": "Cypher",
+  "License": "MIT",
+  "Type": 2,
+  "FileName": "index.html",
+  "Arguments": "?wallpaper=true"
+}

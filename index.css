@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-cyber-display: "Orbitron", sans-serif;
+    --font-cyber-ui: "Rajdhani", "Chakra Petch", sans-serif;
+    --font-cyber-mono: "Share Tech Mono", monospace;
+  }
+
+  body {
+    background-color: #030303;
+    color: #e2e8f0;
+    overflow: hidden;
+    font-family: "Rajdhani", "Chakra Petch", sans-serif;
+    letter-spacing: 0.03em;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  input, textarea, select {
+    font-family: "Rajdhani", "Chakra Petch", sans-serif;
+    letter-spacing: 0.02em;
+  }
+}
+
+/* Dedicated Cyber Display Font: Headings, Logos, HUD Badges, Window Titles */
+.font-centauri,
+.font-cyber,
+.font-cyber-display,
+.font-display,
+.font-orbitron {
+  font-family: "Orbitron", sans-serif !important;
+  letter-spacing: 0.05em;
+}
+
+/* High-Tech UI & Body Text: Buttons, Lists, Descriptions */
+.font-sans,
+.font-rajdhani {
+  font-family: "Rajdhani", "Chakra Petch", sans-serif !important;
+  letter-spacing: 0.02em;
+}
+
+.font-chakra {
+  font-family: "Chakra Petch", sans-serif !important;
+  letter-spacing: 0.03em;
+}
+
+/* Sharp Sci-Fi Monospace: Code, PowerShell, Coordinates, Diagnostics */
+.font-mono,
+.font-techmono,
+code,
+pre {
+  font-family: "Share Tech Mono", monospace !important;
+}
+
+/* Custom sleek dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #050505;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 99, 33, 0.3);
+}
+
+
+/* ---- Glass mode (Windows 11 acrylic): the console's solid black root becomes see-through ---- */
+html.cypher-glass, html.cypher-glass body { background: transparent !important; }
+html.cypher-glass #cypher-app-root { background: rgba(6, 6, 10, 0.42) !important; }
+html.cypher-glass [class*="bg-[#000000]"] { background-color: rgba(0, 0, 0, 0.25) !important; }
+html.cypher-glass [class*="/95"], html.cypher-glass [class*="/90"], html.cypher-glass [class*="/85"] {
+  background-color: rgba(12, 12, 18, 0.5) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
+}

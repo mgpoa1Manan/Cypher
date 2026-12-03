@@ -1,0 +1,23 @@
+{
+  "showInputBar": {
+    "type": "checkbox",
+    "value": false,
+    "text": "Show Command Input Bar"
+  },
+  "orbTheme": {
+    "type": "dropdown",
+    "value": 0,
+    "items": ["white", "orange", "cyan", "green", "red"],
+    "text": "Orb Core Theme"
+  },
+  "autoSpin": {
+    "type": "checkbox",
+    "value": true,
+    "text": "Auto Spin Holographic Orb"
+  },
+  "audioReactivity": {
+    "type": "checkbox",
+    "value": true,
+    "text": "Pulse to Desktop Audio"
+  }
+}
