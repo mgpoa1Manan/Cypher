@@ -13,6 +13,36 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Put loose files back into their folders
+        shell: python
+        run: |
+          import os, shutil
+          layout = {
+              "assets": ["icon.ico", "icon.png"],
+              "electron": ["main.cjs", "preload.cjs"],
+              "public": ["LivelyInfo.json", "LivelyProperties.json", "manifest.json", "sw.js"],
+              "public/fonts": ["Centauri.ttf"],
+              "server": ["agent.ts", "device_tools.ts"],
+              "src": ["App.tsx", "index.css", "main.tsx", "types.ts"],
+              "src/config": ["app_settings.ts", "gemini_config.ts"],
+              "src/notch": ["NotchApp.tsx", "notch_voice.ts"],
+              "src/services": ["activity_logger.ts", "app_builder_service.ts", "app_launcher_service.ts", "audio_earcons.ts", "camera_service.ts", "command_dispatcher.ts", "cyber_audio_engine.ts", "design_theme_service.ts", "file_service.ts", "gemini_service.ts", "gesture_service.ts", "globe_geo_data.ts", "knowledge_service.ts", "local_math_service.ts", "memory_service.ts", "object_recognition_service.ts", "orb_control_service.ts", "osint_movement_service.ts", "osint_service.ts", "person_tracker_service.ts", "powershell_service.ts", "safety_service.ts", "speech_service.ts", "stop_manager.ts", "voice_input_service.ts", "voice_skills_service.ts", "website_service.ts"],
+              "src/tests": ["test_suite.ts"],
+              "src/ui": ["activity_screen.tsx", "alexa_light_bar.tsx", "alexa_response_card.tsx", "app_builder_view.tsx", "app_window_modal.tsx", "apps_launcher_modal.tsx", "bangalore_cam_modal.tsx", "chat_view.tsx", "commands_view.tsx", "confirmation_modal.tsx", "cypher_orb_3d.tsx", "design_studio_view.tsx", "earth_crust_zoom_view.tsx", "earth_globe_3d_sphere.tsx", "footer_bar.tsx", "gods_eye_view.tsx", "google_earth_3d_view.tsx", "google_earth_underlay.tsx", "hand_gesture_overlay.tsx", "hand_tracking_hud.tsx", "holographic_orb.tsx", "home_screen.tsx", "inner_core_recon_panel.tsx", "integrated_web_browser.tsx", "knowledge_view.tsx", "left_sidebar.tsx", "lively_wallpaper_modal.tsx", "memory_view.tsx", "orb_widget.tsx", "orbital_osint_pins.tsx", "osint_matrix.tsx", "outer_core_cams_view.tsx", "person_tracker_view.tsx", "powershell_window.tsx", "right_sidebar.tsx", "settings_screen.tsx", "subsystems_left_panel.tsx", "tactical_surface_radar.tsx", "tests_screen.tsx", "titlebar.tsx", "vision_screen.tsx", "voice_console_view.tsx"],
+              "src/utils": ["audioSynth.ts", "livelyWallpaperBridge.ts", "orbHandTracker.ts"],
+          }
+          moved = 0
+          for folder, names in layout.items():
+              for name in names:
+                  dest = os.path.join(folder, name)
+                  if os.path.exists(name) and not os.path.exists(dest):
+                      os.makedirs(folder, exist_ok=True)
+                      shutil.move(name, dest)
+                      moved += 1
+          print("Sorted", moved, "files into folders")
+          for need in ["src/main.tsx", "src/App.tsx", "electron/main.cjs", "server/agent.ts", "assets/icon.ico"]:
+              print(("OK      " if os.path.exists(need) else "MISSING ") + need)
+
       - name: Version from tag
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
