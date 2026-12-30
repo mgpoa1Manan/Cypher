@@ -268,7 +268,7 @@ export default function ArgosGlobe() {
       </aside>
 
       <main className="relative flex-1 min-w-0">
-        <div ref={mount} className="absolute inset-0" style={{ filter: 'grayscale(1) contrast(1.1)' }} />
+        <div ref={mount} className="absolute inset-0" />
         <div className="absolute top-4 right-5 text-right text-[10px] tracking-[0.3em] text-white/55 uppercase pointer-events-none">
           <div>Lat {center.lat.toFixed(2)}°  ·  Lon {center.lon.toFixed(2)}°</div><div className="mt-1 text-white/35">Drag to rotate · scroll to zoom · click a marker</div>
         </div>

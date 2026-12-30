@@ -51,6 +51,8 @@ export const mapWindy = (j: any) => (j?.webcams || []).map((w: any) => ({
 })).filter((c: any) => isNum(c.lat) && isNum(c.lon));
 
 const VOICES = ['Zephyr', 'Kore', 'Leda', 'Aoede', 'Callirrhoe', 'Autonoe', 'Despina', 'Erinome', 'Laomedeia', 'Achernar', 'Gacrux', 'Pulcherrima', 'Vindemiatrix', 'Sulafat'];
+let goodTts: string | null = null;
+const withTimeout = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error('TTS timeout')), ms))]);
 const TTS_MODELS = ['gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts', 'gemini-3.1-flash-tts-preview'];
 
 export function registerOsintRoutes(app: Express) {
@@ -112,14 +114,15 @@ export function registerOsintRoutes(app: Express) {
     const t = String(text || '').trim().slice(0, 700);
     if (!t) { res.status(400).json({ error: 'No text.' }); return; }
     let last = '';
-    for (const model of TTS_MODELS) {
+    const order = [goodTts, ...TTS_MODELS].filter((m, i, a): m is string => !!m && a.indexOf(m) === i);
+    for (const model of order) {
       try {
-        const resp = await ai.models.generateContent({
+        const resp: any = await withTimeout(ai.models.generateContent({
           model, contents: [{ role: 'user', parts: [{ text: `Say in a calm, refined, warm voice: ${t}` }] }],
           config: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: v } } } },
-        });
+        }), 20000);
         const part = resp.candidates?.[0]?.content?.parts?.find((p: any) => p.inlineData?.data);
-        if (part) { res.json({ pcm: part.inlineData.data, sampleRate: 24000, voice: v, model }); return; }
+        if (part) { goodTts = model; res.json({ pcm: part.inlineData.data, sampleRate: 24000, voice: v, model }); return; }
       } catch (e: any) { last = e?.message || String(e); }
     }
     res.status(502).json({ error: last || 'TTS unavailable.' });

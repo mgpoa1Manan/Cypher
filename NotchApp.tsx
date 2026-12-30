@@ -8,6 +8,7 @@ import { getActiveApiKey, setActiveApiKey, isConfiguredApiKey } from '../config/
 import { NotchMic } from './notch_voice';
 import { geminiSpeak, stopGemini, GEMINI_VOICES } from '../services/tts_client';
 
+const SWATCHES = ['#ffffff', '#f59e0b', '#22d3ee', '#a78bfa', '#fb7185', '#34d399'];
 const FEMALE = /(zira|hazel|susan|aria|jenny|sonia|libby|michelle|natasha|clara|samantha|victoria|karen|moira|tessa|fiona|eva|helena|heera|female|woman)/i;
 
 type Orb = 'idle' | 'listening' | 'thinking' | 'speaking' | 'error';
@@ -32,6 +33,14 @@ const GLASS_CSS = `
 .gl-chip{background:#000;border:1px solid rgba(255,255,255,.22)}
 .gl-serif{font-family:"Cormorant Garamond","Playfair Display",Georgia,serif;font-size:21px;line-height:1.28;font-weight:500;letter-spacing:.01em}
 .gl-title{font-weight:300;letter-spacing:.55em}
+@keyframes ag-spin{to{transform:rotate(360deg)}}
+@keyframes ag-pulse{0%,100%{opacity:.7;transform:scale(1)}50%{opacity:1;transform:scale(1.08)}}
+@keyframes gl-fade{from{opacity:0}to{opacity:1}}
+.ag-halo{position:absolute;inset:-42%;border-radius:50%;pointer-events:none;animation:ag-pulse 2.6s ease-in-out infinite;will-change:transform,opacity}
+.ag-halo i{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,#4285F4,#34A853,#FBBC05,#EA4335,#4285F4);animation:ag-spin 7s linear infinite;
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2px))}
+.ag-halo i.glow{filter:blur(4px);opacity:.55;-webkit-mask:none;mask:none;background:conic-gradient(from 0deg,rgba(66,133,244,.0) 0%,#4285F4 12%,rgba(52,168,83,.0) 25%,#34A853 37%,rgba(251,188,5,.0) 50%,#FBBC05 62%,rgba(234,67,53,.0) 75%,#EA4335 87%,rgba(66,133,244,.0) 100%)}
+.ag-halo.fast i{animation-duration:2.2s}.ag-halo.fast{animation-duration:1.3s}
 .drag{-webkit-app-region:drag} .nodrag{-webkit-app-region:no-drag}
 .gl-scroll::-webkit-scrollbar{width:5px}.gl-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.25);border-radius:3px}
 `;
@@ -66,6 +75,8 @@ export default function NotchApp() {
   const [startup, setStartup] = useState(false);
   const [version, setVersion] = useState('');
   const [notchCm, setNotchCm] = useState(1.5);
+  const [orbColor, setOrbColor] = useState(() => localStorage.getItem('cypher_orb_color') || '#ffffff');
+  const [accent, setAccent] = useState(() => localStorage.getItem('cypher_accent') || '#ffffff');
   const [voicePref, setVoicePref] = useState<{ engine: 'gemini' | 'system'; voice: string }>(() => { try { return JSON.parse(localStorage.getItem('cypher_voice_v2') || ''); } catch { return { engine: 'system', voice: '' }; } });
   const voicePrefRef = useRef(voicePref); voicePrefRef.current = voicePref;
   const [sysVoices, setSysVoices] = useState<SpeechSynthesisVoice[]>([]);
@@ -166,7 +177,7 @@ export default function NotchApp() {
     const vp = voicePrefRef.current;
     if (vp.engine === 'gemini') {
       live.current.speaking = true; mic.current.paused = true; setOrb('speaking');
-      geminiSpeak(clean, vp.voice || 'Kore', { volume: 0.95 }).then(finishSpeaking).catch(() => { finishSpeaking(); systemSpeak(clean); });
+      geminiSpeak(clean, vp.voice || 'Kore', { volume: 0.95 }).then((r) => { if (r !== 'superseded') finishSpeaking(); }).catch(() => { finishSpeaking(); systemSpeak(clean); });
       return;
     }
     systemSpeak(clean);
@@ -264,7 +275,7 @@ export default function NotchApp() {
   };
 
   /* ---------- render ---------- */
-  const color = COLORS[orb];
+  const color = orb === 'error' ? '#ff5a5a' : orbColor;
   const lastCypher = [...msgs].reverse().find((m) => m.role === 'cypher');
   const radius = mode === 'notch' ? '0 0 14px 14px' : mode === 'peek' ? '0 0 30px 30px' : '18px';
   const rootStyle: React.CSSProperties = { borderRadius: radius };
@@ -276,12 +287,12 @@ export default function NotchApp() {
       <div className="gl-edge" style={{ borderRadius: radius, borderTopColor: mode === 'window' ? undefined : 'transparent' }} />
 
       {mode === 'notch' ? (
-        <div className="absolute inset-0 flex items-center justify-center gap-2 cursor-pointer" onClick={() => setMode('peek')}>
+        <div key="notch" style={{ animation: 'gl-fade .2s ease both' }} className="absolute inset-0 flex items-center justify-center gap-2 cursor-pointer" onClick={() => setMode('peek')}>
           <OrbDot color={color} level={level} active={orb !== 'idle'} size={vw < 110 ? 8 : 11} />
           {vw >= 110 && <span className="text-[10px] tracking-[0.45em] text-white/85 truncate">{orb === 'thinking' ? 'THINKING' : orb === 'listening' ? 'LISTENING' : 'CYPHER'}</span>}
         </div>
       ) : (
-        <div className="absolute inset-0 flex flex-col">
+        <div key={mode} style={{ animation: 'gl-fade .22s ease both' }} className="absolute inset-0 flex flex-col">
           {/* header (draggable in window mode) */}
           <div className={`flex items-center gap-3 px-4 pt-3 pb-2 ${mode === 'window' ? 'drag' : ''}`}>
             <OrbDot color={color} level={level} active={orb !== 'idle'} size={24} />
@@ -318,6 +329,14 @@ export default function NotchApp() {
                         <option value={5}>5 s</option><option value={10}>10 s</option><option value={30}>30 s</option><option value={0}>never</option>
                       </select> of not using it
                     </label>
+                    <div className="flex items-center gap-2 text-[13px] text-white/75 flex-wrap">Orb colour
+                      {SWATCHES.map((c) => <button key={c} title={c} onClick={() => { setOrbColor(c); localStorage.setItem('cypher_orb_color', c); }} style={{ background: c, outline: orbColor === c ? '2px solid #fff' : 'none', outlineOffset: 2 }} className="w-5 h-5 rounded-full border border-white/30" />)}
+                      <input type="color" value={orbColor} onChange={(e) => { setOrbColor(e.target.value); localStorage.setItem('cypher_orb_color', e.target.value); }} className="w-6 h-6 bg-transparent border-0 p-0" />
+                    </div>
+                    <div className="flex items-center gap-2 text-[13px] text-white/75 flex-wrap">App accent
+                      {SWATCHES.map((c) => <button key={c} title={c} onClick={() => { setAccent(c); localStorage.setItem('cypher_accent', c); document.documentElement.style.setProperty('--cy-accent', c); }} style={{ background: c, outline: accent === c ? '2px solid #fff' : 'none', outlineOffset: 2 }} className="w-5 h-5 rounded-full border border-white/30" />)}
+                      <input type="color" value={accent} onChange={(e) => { setAccent(e.target.value); localStorage.setItem('cypher_accent', e.target.value); document.documentElement.style.setProperty('--cy-accent', e.target.value); }} className="w-6 h-6 bg-transparent border-0 p-0" />
+                    </div>
                     <label className="flex items-center gap-2 text-[13px] text-white/75">Voice
                       <select value={`${voicePref.engine}:${voicePref.voice}`} onChange={(e) => { const [engine, ...r] = e.target.value.split(':'); const vp = { engine: engine as 'gemini' | 'system', voice: r.join(':') }; setVoicePref(vp); localStorage.setItem('cypher_voice_v2', JSON.stringify(vp)); setTimeout(() => speak('Good evening. All systems are ready.'), 150); }} className="gl-input rounded-lg px-2 py-1 text-[13px] flex-1 min-w-0">
                         <option value="system:">Automatic (best female on this PC)</option>
@@ -385,8 +404,8 @@ function OrbDot({ color, level, active, size }: { color: string; level: number; 
   const scale = 1 + level * 0.9;
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
-      <div className="absolute inset-0 rounded-full" style={{ background: `radial-gradient(circle at 35% 30%, #fff, ${color} 60%, transparent 78%)`, boxShadow: `0 0 ${active ? 14 : 5}px rgba(255,255,255,.55)`, transform: `scale(${scale})`, transition: 'transform 70ms linear, box-shadow .3s' }} />
-      {active && <div className="absolute inset-[-4px] rounded-full border animate-ping" style={{ borderColor: color, opacity: 0.4 }} />}
+      <div className={`ag-halo${active ? ' fast' : ''}`}><i className="glow" /><i /></div>
+      <div className="absolute inset-0 rounded-full" style={{ background: `radial-gradient(circle at 35% 30%, #fff, ${color} 62%, transparent 80%)`, boxShadow: `0 0 ${active ? 10 : 4}px ${color}`, transform: `scale(${scale})`, transition: 'transform 70ms linear, box-shadow .3s' }} />
     </div>
   );
 }

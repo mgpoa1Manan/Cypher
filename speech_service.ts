@@ -267,7 +267,7 @@ class SpeechService {
       if (!g) { options.callbacks?.onEnd?.(); return; }
       this.synth?.cancel();
       geminiSpeak(g.slice(0, 700), options.voiceURI.slice(7), { volume: options.volume, onStart: options.callbacks?.onStart })
-        .then(() => options.callbacks?.onEnd?.())
+        .then((r) => { if (r !== 'superseded') options.callbacks?.onEnd?.(); })
         .catch(() => this.speak(text, { ...options, voiceURI: undefined }));
       return;
     }

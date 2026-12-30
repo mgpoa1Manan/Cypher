@@ -73,10 +73,106 @@ pre {
 }
 
 
-/* ---- Black & white theme for the full console ---- */
-html.cypher-mono { filter: grayscale(1) contrast(1.06); background: #000 !important; }
-html.cypher-mono body, html.cypher-mono #root, html.cypher-mono #cypher-app-root { background: #000 !important; }
+/* ---- Black & white UI. Colour lives in three places only: the orb, cameras/maps (canvas, video, img),
+        and the accent you pick (--cy-accent, white by default). Tailwind colour classes are mapped onto it. ---- */
+:root { --cy-accent: #ffffff; }
+html.cypher-mono, html.cypher-mono body, html.cypher-mono #root, html.cypher-mono #cypher-app-root { background: #000 !important; }
 html.cypher-mono [class*="bg-gray-"], html.cypher-mono [class*="bg-zinc-"], html.cypher-mono [class*="bg-neutral-"],
 html.cypher-mono [class*="bg-slate-"], html.cypher-mono [class*="bg-stone-"], html.cypher-mono [class*="bg-[#0"], html.cypher-mono [class*="bg-[#1"] {
   background-color: #000 !important;
+}
+html.cypher-mono [class^="text-cyan"], html.cypher-mono [class*=" text-cyan"],
+html.cypher-mono [class^="text-sky"], html.cypher-mono [class*=" text-sky"],
+html.cypher-mono [class^="text-blue"], html.cypher-mono [class*=" text-blue"],
+html.cypher-mono [class^="text-indigo"], html.cypher-mono [class*=" text-indigo"],
+html.cypher-mono [class^="text-violet"], html.cypher-mono [class*=" text-violet"],
+html.cypher-mono [class^="text-purple"], html.cypher-mono [class*=" text-purple"],
+html.cypher-mono [class^="text-fuchsia"], html.cypher-mono [class*=" text-fuchsia"],
+html.cypher-mono [class^="text-pink"], html.cypher-mono [class*=" text-pink"],
+html.cypher-mono [class^="text-rose"], html.cypher-mono [class*=" text-rose"],
+html.cypher-mono [class^="text-red"], html.cypher-mono [class*=" text-red"],
+html.cypher-mono [class^="text-orange"], html.cypher-mono [class*=" text-orange"],
+html.cypher-mono [class^="text-amber"], html.cypher-mono [class*=" text-amber"],
+html.cypher-mono [class^="text-yellow"], html.cypher-mono [class*=" text-yellow"],
+html.cypher-mono [class^="text-lime"], html.cypher-mono [class*=" text-lime"],
+html.cypher-mono [class^="text-green"], html.cypher-mono [class*=" text-green"],
+html.cypher-mono [class^="text-emerald"], html.cypher-mono [class*=" text-emerald"],
+html.cypher-mono [class^="text-teal"], html.cypher-mono [class*=" text-teal"] {
+  color: var(--cy-accent) !important;
+}
+html.cypher-mono [class^="border-cyan"], html.cypher-mono [class*=" border-cyan"],
+html.cypher-mono [class^="border-sky"], html.cypher-mono [class*=" border-sky"],
+html.cypher-mono [class^="border-blue"], html.cypher-mono [class*=" border-blue"],
+html.cypher-mono [class^="border-indigo"], html.cypher-mono [class*=" border-indigo"],
+html.cypher-mono [class^="border-violet"], html.cypher-mono [class*=" border-violet"],
+html.cypher-mono [class^="border-purple"], html.cypher-mono [class*=" border-purple"],
+html.cypher-mono [class^="border-fuchsia"], html.cypher-mono [class*=" border-fuchsia"],
+html.cypher-mono [class^="border-pink"], html.cypher-mono [class*=" border-pink"],
+html.cypher-mono [class^="border-rose"], html.cypher-mono [class*=" border-rose"],
+html.cypher-mono [class^="border-red"], html.cypher-mono [class*=" border-red"],
+html.cypher-mono [class^="border-orange"], html.cypher-mono [class*=" border-orange"],
+html.cypher-mono [class^="border-amber"], html.cypher-mono [class*=" border-amber"],
+html.cypher-mono [class^="border-yellow"], html.cypher-mono [class*=" border-yellow"],
+html.cypher-mono [class^="border-lime"], html.cypher-mono [class*=" border-lime"],
+html.cypher-mono [class^="border-green"], html.cypher-mono [class*=" border-green"],
+html.cypher-mono [class^="border-emerald"], html.cypher-mono [class*=" border-emerald"],
+html.cypher-mono [class^="border-teal"], html.cypher-mono [class*=" border-teal"] {
+  border-color: color-mix(in srgb, var(--cy-accent) 35%, transparent) !important;
+}
+html.cypher-mono [class^="bg-cyan"], html.cypher-mono [class*=" bg-cyan"],
+html.cypher-mono [class^="bg-sky"], html.cypher-mono [class*=" bg-sky"],
+html.cypher-mono [class^="bg-blue"], html.cypher-mono [class*=" bg-blue"],
+html.cypher-mono [class^="bg-indigo"], html.cypher-mono [class*=" bg-indigo"],
+html.cypher-mono [class^="bg-violet"], html.cypher-mono [class*=" bg-violet"],
+html.cypher-mono [class^="bg-purple"], html.cypher-mono [class*=" bg-purple"],
+html.cypher-mono [class^="bg-fuchsia"], html.cypher-mono [class*=" bg-fuchsia"],
+html.cypher-mono [class^="bg-pink"], html.cypher-mono [class*=" bg-pink"],
+html.cypher-mono [class^="bg-rose"], html.cypher-mono [class*=" bg-rose"],
+html.cypher-mono [class^="bg-red"], html.cypher-mono [class*=" bg-red"],
+html.cypher-mono [class^="bg-orange"], html.cypher-mono [class*=" bg-orange"],
+html.cypher-mono [class^="bg-amber"], html.cypher-mono [class*=" bg-amber"],
+html.cypher-mono [class^="bg-yellow"], html.cypher-mono [class*=" bg-yellow"],
+html.cypher-mono [class^="bg-lime"], html.cypher-mono [class*=" bg-lime"],
+html.cypher-mono [class^="bg-green"], html.cypher-mono [class*=" bg-green"],
+html.cypher-mono [class^="bg-emerald"], html.cypher-mono [class*=" bg-emerald"],
+html.cypher-mono [class^="bg-teal"], html.cypher-mono [class*=" bg-teal"] {
+  background-color: color-mix(in srgb, var(--cy-accent) 12%, transparent) !important;
+}
+html.cypher-mono [class^="fill-cyan"], html.cypher-mono [class*=" fill-cyan"],
+html.cypher-mono [class^="fill-sky"], html.cypher-mono [class*=" fill-sky"],
+html.cypher-mono [class^="fill-blue"], html.cypher-mono [class*=" fill-blue"],
+html.cypher-mono [class^="fill-indigo"], html.cypher-mono [class*=" fill-indigo"],
+html.cypher-mono [class^="fill-violet"], html.cypher-mono [class*=" fill-violet"],
+html.cypher-mono [class^="fill-purple"], html.cypher-mono [class*=" fill-purple"],
+html.cypher-mono [class^="fill-fuchsia"], html.cypher-mono [class*=" fill-fuchsia"],
+html.cypher-mono [class^="fill-pink"], html.cypher-mono [class*=" fill-pink"],
+html.cypher-mono [class^="fill-rose"], html.cypher-mono [class*=" fill-rose"],
+html.cypher-mono [class^="fill-red"], html.cypher-mono [class*=" fill-red"],
+html.cypher-mono [class^="fill-orange"], html.cypher-mono [class*=" fill-orange"],
+html.cypher-mono [class^="fill-amber"], html.cypher-mono [class*=" fill-amber"],
+html.cypher-mono [class^="fill-yellow"], html.cypher-mono [class*=" fill-yellow"],
+html.cypher-mono [class^="fill-lime"], html.cypher-mono [class*=" fill-lime"],
+html.cypher-mono [class^="fill-green"], html.cypher-mono [class*=" fill-green"],
+html.cypher-mono [class^="fill-emerald"], html.cypher-mono [class*=" fill-emerald"],
+html.cypher-mono [class^="fill-teal"], html.cypher-mono [class*=" fill-teal"] {
+  fill: var(--cy-accent) !important;
+}
+html.cypher-mono [class^="stroke-cyan"], html.cypher-mono [class*=" stroke-cyan"],
+html.cypher-mono [class^="stroke-sky"], html.cypher-mono [class*=" stroke-sky"],
+html.cypher-mono [class^="stroke-blue"], html.cypher-mono [class*=" stroke-blue"],
+html.cypher-mono [class^="stroke-indigo"], html.cypher-mono [class*=" stroke-indigo"],
+html.cypher-mono [class^="stroke-violet"], html.cypher-mono [class*=" stroke-violet"],
+html.cypher-mono [class^="stroke-purple"], html.cypher-mono [class*=" stroke-purple"],
+html.cypher-mono [class^="stroke-fuchsia"], html.cypher-mono [class*=" stroke-fuchsia"],
+html.cypher-mono [class^="stroke-pink"], html.cypher-mono [class*=" stroke-pink"],
+html.cypher-mono [class^="stroke-rose"], html.cypher-mono [class*=" stroke-rose"],
+html.cypher-mono [class^="stroke-red"], html.cypher-mono [class*=" stroke-red"],
+html.cypher-mono [class^="stroke-orange"], html.cypher-mono [class*=" stroke-orange"],
+html.cypher-mono [class^="stroke-amber"], html.cypher-mono [class*=" stroke-amber"],
+html.cypher-mono [class^="stroke-yellow"], html.cypher-mono [class*=" stroke-yellow"],
+html.cypher-mono [class^="stroke-lime"], html.cypher-mono [class*=" stroke-lime"],
+html.cypher-mono [class^="stroke-green"], html.cypher-mono [class*=" stroke-green"],
+html.cypher-mono [class^="stroke-emerald"], html.cypher-mono [class*=" stroke-emerald"],
+html.cypher-mono [class^="stroke-teal"], html.cypher-mono [class*=" stroke-teal"] {
+  stroke: var(--cy-accent) !important;
 }

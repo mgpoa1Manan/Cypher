@@ -348,10 +348,10 @@ interface AgentState {
 }
 
 const PENDING = new Map<string, AgentState>();
-setInterval(() => {
+(setInterval(() => {
   const now = Date.now();
   for (const [id, s] of PENDING) if (s.expires < now) PENDING.delete(id);
-}, 60_000).unref?.();
+}, 60_000) as any).unref?.();
 
 function fnResponse(call: Call, payload: any) {
   const part: any = { functionResponse: { name: call.name, response: payload } };
