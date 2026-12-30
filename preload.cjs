@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setMode: (m) => ipcRenderer.send('win:set-mode', m),
     setPref: (k, v) => ipcRenderer.send('win:set-pref', k, v),
     openConsole: () => ipcRenderer.send('win:open-console'),
+    openArgos: () => ipcRenderer.send('win:open-argos'),
     quit: () => ipcRenderer.send('win:quit'),
     onMode: (cb) => { const h = (_e, m) => cb(m); ipcRenderer.on('win:mode', h); return () => ipcRenderer.removeListener('win:mode', h); },
     onSummon: (cb) => { const h = (_e, d) => cb(d); ipcRenderer.on('win:summon', h); return () => ipcRenderer.removeListener('win:summon', h); },

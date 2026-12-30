@@ -1,3 +1,4 @@
+import { geminiSpeak, stopGemini } from './tts_client';
 /**
  * @file speech_service.ts
  * @description Speech Synthesis (Text-to-Speech) service for CYPHER Assistant.
@@ -261,6 +262,15 @@ class SpeechService {
       callbacks?: SpeechCallbacks;
     } = {}
   ): void {
+    if (options.voiceURI && options.voiceURI.startsWith('gemini:')) {
+      const g = this.cleanTextForSpeech(text);
+      if (!g) { options.callbacks?.onEnd?.(); return; }
+      this.synth?.cancel();
+      geminiSpeak(g.slice(0, 700), options.voiceURI.slice(7), { volume: options.volume, onStart: options.callbacks?.onStart })
+        .then(() => options.callbacks?.onEnd?.())
+        .catch(() => this.speak(text, { ...options, voiceURI: undefined }));
+      return;
+    }
     if (!this.isSupported || !this.synth) {
       options.callbacks?.onError?.(new Error('SpeechSynthesis not supported on this platform.'));
       return;
@@ -387,6 +397,7 @@ class SpeechService {
    * Immediately stops all speech synthesis output.
    */
   public stop(): void {
+    stopGemini();
     if (this.watchdogTimer) {
       clearTimeout(this.watchdogTimer);
       this.watchdogTimer = null;

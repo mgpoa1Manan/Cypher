@@ -46,7 +46,7 @@ function validKey(k?: string | null) {
   return !!(k && k.length > 8 && !k.includes('YOUR_GEMINI_API_KEY') && !k.includes('PASTE_YOUR'));
 }
 
-function getAi(clientKey?: string): any | null {
+export function getAi(clientKey?: string): any | null {
   const key = validKey(process.env.GEMINI_API_KEY) ? process.env.GEMINI_API_KEY! : validKey(clientKey) ? clientKey! : null;
   if (!key) return null;
   return new GoogleGenAI({ apiKey: key, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } } as any);
@@ -111,8 +111,8 @@ def({
 def({
   decl: {
     name: 'open_app',
-    description: 'Open an installed desktop app by name (e.g. Spotify, Chrome, Notepad, Calculator, Settings, Discord, VS Code). Use when the user asks to open/launch/start something.',
-    parameters: obj({ name: S('App name as the user said it.') }, ['name']),
+    description: 'Open ANY installed program or Windows tool by name: Spotify, Chrome, VLC, Photoshop, WhatsApp, Task Manager, Control Panel, Device Manager, Settings pages (wifi, bluetooth, display, sound, battery, windows update), Microsoft Store apps. Fuzzy-matches everything installed on this PC.',
+    parameters: obj({ name: S('App or tool name as the user said it.') }, ['name']),
   },
   summary: (a) => `Opened ${a.name}`,
   exec: (a) => dev.openApp(a.name),
@@ -121,11 +121,43 @@ def({
 def({
   decl: {
     name: 'open_url',
-    description: 'Open a web page in the default browser. Use for "open YouTube", "go to github.com", or to show the user a search result page.',
-    parameters: obj({ url: S('Full http(s) URL.') }, ['url']),
+    description: 'Open a website or app link. Websites open in the default browser. App links work too: spotify:search:<text>, mailto:, ms-settings:<page>, whatsapp:, discord:, steam:. "Search X" -> https://www.google.com/search?q=<encoded X>. "Play X on YouTube" -> https://www.youtube.com/results?search_query=<X>.',
+    parameters: obj({ url: S('Full link including scheme.') }, ['url']),
   },
   summary: (a) => `Opened ${a.url}`,
   exec: (a) => dev.openUrl(a.url),
+});
+
+def({
+  decl: {
+    name: 'find_files',
+    description: "Search the user's Documents, Downloads, Pictures, Music, Desktop and Videos (with subfolders) for files/folders whose NAME contains the given words. Newest first. Use before open_path when the user names a file loosely.",
+    parameters: obj({ query: S('Words in the file/folder name.'), folder: S('Optional folder to limit the search.') }, ['query']),
+  },
+  summary: (a) => `Searched files for "${a.query}"`,
+  exec: (a) => dev.findFiles(a.query, a.folder),
+});
+
+def({
+  decl: {
+    name: 'open_path',
+    description: 'Open a file or folder with its default program (PDF, photo, video, song, document, or a folder in File Explorer). Does not launch .exe/.bat/scripts.',
+    parameters: obj({ path: S('Full path from find_files, or like "Downloads".') }, ['path']),
+  },
+  summary: (a) => `Opened ${a.path}`,
+  exec: (a) => dev.openPath(a.path),
+});
+
+def({
+  decl: {
+    name: 'open_terminal',
+    description: 'Open a command-line window or registry editor: powershell, cmd, terminal, regedit. Always needs user approval.',
+    parameters: obj({ kind: { type: Type.STRING, enum: ['powershell', 'cmd', 'terminal', 'regedit'] } }, ['kind']),
+  },
+  confirm: true,
+  describe: (a) => `Open ${a.kind}`,
+  summary: (a) => `Opened ${a.kind}`,
+  exec: (a) => dev.openTerminal(a.kind),
 });
 
 def({
@@ -283,6 +315,7 @@ HOW TO ANSWER
 
 TOOLS
 - You can act on the computer. When the user says open/launch/play/search/set/look/save, DO it with tools, chaining as many as needed (e.g. search → open_url; screenshot → explain).
+- OPENING THINGS: you can open anything. Programs and Windows tools/settings → open_app. Websites → open_url with the real address. "Search X" → open_url with a Google search URL. "Play X on Spotify" → open_url spotify:search:X. "Play X on YouTube" → YouTube results URL. A file or folder → find_files if the name is loose, then open_path. Command line or registry editor → open_terminal. If open_app fails, try open_url (maybe a website) or find_files (maybe a file) before telling the user what you tried.
 - Tools that change the machine (write_text_file, run_powershell) pause for the user's approval automatically. Just call them; do not ask in prose first.
 - There is no delete tool and you must never try to delete, wipe, format, or encrypt anything.
 - Prefer the dedicated tool over run_powershell. Use PowerShell only when nothing else fits.
@@ -406,7 +439,7 @@ async function runLoop(state: AgentState, id: string) {
 /* HTTP                                                                */
 /* ------------------------------------------------------------------ */
 
-function guard(req: Request, res: Response, next: NextFunction) {
+export function guard(req: Request, res: Response, next: NextFunction) {
   const token = process.env.CYPHER_TOKEN;
   if (token) {
     const host = String(req.headers.host || '');

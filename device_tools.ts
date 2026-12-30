@@ -30,13 +30,13 @@ export interface ToolResult {
 function run(
   file: string,
   args: string[],
-  opts: { timeout?: number; input?: string; maxBuffer?: number } = {}
+  opts: { timeout?: number; input?: string; maxBuffer?: number; env?: Record<string, string> } = {}
 ): Promise<{ stdout: string; stderr: string; code: number | null }> {
   return new Promise((resolve) => {
     const child = execFile(
       file,
       args,
-      { timeout: opts.timeout ?? 20000, windowsHide: true, maxBuffer: opts.maxBuffer ?? 8 * 1024 * 1024 },
+      { timeout: opts.timeout ?? 20000, windowsHide: true, maxBuffer: opts.maxBuffer ?? 8 * 1024 * 1024, env: opts.env ? { ...process.env, ...opts.env } : process.env },
       (err: any, stdout, stderr) => {
         resolve({ stdout: String(stdout || ''), stderr: String(stderr || ''), code: err ? (err.code ?? 1) : 0 });
       }
@@ -47,7 +47,7 @@ function run(
   });
 }
 
-function ps(script: string, opts: { timeout?: number; input?: string } = {}) {
+function ps(script: string, opts: { timeout?: number; input?: string; env?: Record<string, string> } = {}) {
   return run(
     'powershell.exe',
     ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
@@ -101,99 +101,159 @@ function resolveSafePath(input: string): { ok: true; full: string } | { ok: fals
 /* ------------------------------------------------------------------ */
 
 const APP_MAP: Record<string, string> = {
-  calculator: 'calc.exe',
-  calc: 'calc.exe',
-  notepad: 'notepad.exe',
-  paint: 'mspaint.exe',
-  'file explorer': 'explorer.exe',
-  explorer: 'explorer.exe',
-  files: 'explorer.exe',
-  settings: 'ms-settings:',
-  spotify: 'spotify:',
-  chrome: 'chrome',
-  'google chrome': 'chrome',
-  edge: 'msedge',
-  'microsoft edge': 'msedge',
-  firefox: 'firefox',
-  vscode: 'code',
-  'vs code': 'code',
-  'visual studio code': 'code',
-  discord: 'discord:',
-  steam: 'steam:',
-  whatsapp: 'whatsapp:',
-  word: 'winword',
-  excel: 'excel',
-  powerpoint: 'powerpnt',
-  outlook: 'outlook',
-  camera: 'microsoft.windows.camera:',
-  clock: 'ms-clock:',
-  calendar: 'outlookcal:',
-  maps: 'bingmaps:',
-  store: 'ms-windows-store:',
-  snipping: 'ms-screenclip:',
-  'snipping tool': 'ms-screenclip:',
+  calculator: 'calc.exe', calc: 'calc.exe', notepad: 'notepad.exe', paint: 'mspaint.exe',
+  'file explorer': 'explorer.exe', explorer: 'explorer.exe', files: 'explorer.exe', 'my computer': 'explorer.exe', 'this pc': 'explorer.exe',
+  'task manager': 'taskmgr.exe', taskmgr: 'taskmgr.exe', 'control panel': 'control.exe',
+  'device manager': 'devmgmt.msc', 'disk management': 'diskmgmt.msc', 'event viewer': 'eventvwr.msc', services: 'services.msc',
+  'resource monitor': 'resmon.exe', 'system information': 'msinfo32.exe', 'character map': 'charmap.exe',
+  settings: 'ms-settings:', 'windows settings': 'ms-settings:', wifi: 'ms-settings:network-wifi', 'wi-fi': 'ms-settings:network-wifi',
+  bluetooth: 'ms-settings:bluetooth', display: 'ms-settings:display', sound: 'ms-settings:sound', battery: 'ms-settings:batterysaver',
+  'windows update': 'ms-settings:windowsupdate', apps: 'ms-settings:appsfeatures', privacy: 'ms-settings:privacy', personalization: 'ms-settings:personalization',
+  spotify: 'spotify:', discord: 'discord:', steam: 'steam:', whatsapp: 'whatsapp:', camera: 'microsoft.windows.camera:',
+  clock: 'ms-clock:', alarms: 'ms-clock:', calendar: 'outlookcal:', maps: 'bingmaps:', store: 'ms-windows-store:', 'microsoft store': 'ms-windows-store:',
+  snipping: 'ms-screenclip:', 'snipping tool': 'ms-screenclip:', teams: 'msteams:', zoom: 'zoommtg:',
+  chrome: 'chrome', 'google chrome': 'chrome', edge: 'msedge', 'microsoft edge': 'msedge', firefox: 'firefox', brave: 'brave', opera: 'opera',
+  vscode: 'code', 'vs code': 'code', 'visual studio code': 'code',
+  word: 'winword', excel: 'excel', powerpoint: 'powerpnt', outlook: 'outlook', onenote: 'onenote',
 };
-
-// The original policy: CYPHER never launches shells / admin tools by *name*. (run_powershell is the
-// separate, always-confirmed route for that.)
+const BUILTIN_EXE = new Set(['calc.exe', 'notepad.exe', 'mspaint.exe', 'explorer.exe', 'taskmgr.exe', 'control.exe', 'devmgmt.msc', 'diskmgmt.msc', 'eventvwr.msc', 'services.msc', 'resmon.exe', 'msinfo32.exe', 'charmap.exe']);
+// Shells / admin consoles are never opened by NAME. They go through open_terminal, which asks for approval.
 const BLOCKED_APP_NAMES = new Set([
-  'cmd', 'cmd.exe', 'powershell', 'powershell.exe', 'pwsh', 'pwsh.exe', 'bash', 'wsl', 'wsl.exe',
-  'regedit', 'regedit.exe', 'reg', 'msconfig', 'diskpart', 'format', 'taskmgr', 'rundll32', 'msiexec',
+  'cmd', 'cmd.exe', 'command prompt', 'powershell', 'powershell.exe', 'pwsh', 'pwsh.exe', 'terminal', 'windows terminal', 'wt', 'bash', 'wsl', 'wsl.exe',
+  'regedit', 'regedit.exe', 'registry editor', 'reg', 'msconfig', 'diskpart', 'format', 'rundll32', 'msiexec',
   'wscript', 'cscript', 'mshta', 'certutil', 'bitsadmin',
 ]);
 
 function electronShell(): any | null {
-  try {
-    if (process.versions.electron) {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      return require('electron').shell;
-    }
-  } catch {}
+  try { if (process.versions.electron) { return require('electron').shell; } } catch {}
   return null;
 }
+async function startTarget(target: string) { return run('cmd.exe', ['/c', 'start', '', target], { timeout: 8000 }); }
+
+// Finds anything installed: Start Menu apps (incl. Store apps), registered App Paths, PATH programs.
+// Names travel in environment variables, never interpolated into script text.
+const RESOLVE_SCRIPT = String.raw`
+$names = @($env:CYPHER_N, $env:CYPHER_A) | Where-Object { $_ }
+$apps = Get-StartApps
+foreach ($n in $names) {
+  $m = $apps | Where-Object { $_.Name -eq $n } | Select-Object -First 1
+  if (-not $m) { $m = $apps | Where-Object { $_.Name -like "$n*" } | Select-Object -First 1 }
+  if (-not $m) { $m = $apps | Where-Object { $_.Name -like "*$n*" } | Select-Object -First 1 }
+  if ($m) { Start-Process ("shell:AppsFolder\" + $m.AppID); Write-Output $m.Name; exit 0 }
+}
+foreach ($n in $names) {
+  $exe = if ($n -like '*.exe') { $n } else { "$n.exe" }
+  foreach ($h in 'HKLM','HKCU') {
+    $k = Get-ItemProperty ("{0}:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{1}" -f $h, $exe) -ErrorAction SilentlyContinue
+    if ($k) { Start-Process $k.'(default)'; Write-Output $n; exit 0 }
+  }
+  $c = Get-Command $n -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($c) { Start-Process $c.Source; Write-Output $n; exit 0 }
+}
+exit 3
+`;
 
 export async function openApp(name: string): Promise<ToolResult> {
-  const key = String(name || '').trim().toLowerCase();
+  const raw = String(name || '').trim();
+  const key = raw.toLowerCase();
   if (!key) return { ok: false, error: 'App name is required.' };
   if (!/^[\w .\-+]{1,60}$/.test(key)) return { ok: false, error: 'That app name contains characters I will not pass to the system.' };
   if (BLOCKED_APP_NAMES.has(key) || BLOCKED_APP_NAMES.has(key.replace(/\.exe$/, ''))) {
-    return { ok: false, error: 'Launching shells and admin tools by name is blocked. Use run_powershell, which asks for approval.' };
+    return { ok: false, error: 'Shells and the registry editor are not opened by name. Use open_terminal, which asks for approval.' };
   }
-  const target = APP_MAP[key] || key;
+  const alias = APP_MAP[key];
   if (IS_WIN) {
-    // `start` resolves App Paths, protocol handlers (spotify:) and Start Menu apps; args are validated above.
-    const r = await run('cmd.exe', ['/c', 'start', '', target], { timeout: 8000 });
-    if (r.code !== 0) {
-      // fall back to a Start-Menu lookup
-      const r2 = await ps(
-        `$n='${key.replace(/'/g, "''")}'; $a=Get-StartApps | Where-Object { $_.Name -like "*$n*" } | Select-Object -First 1; if($a){ Start-Process "shell:AppsFolder\\$($a.AppID)"; Write-Output $a.Name } else { exit 3 }`,
-        { timeout: 12000 }
-      );
-      if (r2.code !== 0) return { ok: false, error: `I could not find an app called "${name}".` };
-      return { ok: true, data: { opened: r2.stdout.trim() || name } };
+    if (alias && (alias.includes(':') || BUILTIN_EXE.has(alias))) {
+      const sh = alias.includes(':') ? electronShell() : null;
+      if (sh) { try { await sh.openExternal(alias); return { ok: true, data: { opened: raw } }; } catch {} }
+      const r = await startTarget(alias);
+      if (r.code === 0) return { ok: true, data: { opened: raw } };
     }
-    return { ok: true, data: { opened: name } };
+    const r = await ps(RESOLVE_SCRIPT, { timeout: 15000, env: { CYPHER_N: raw, CYPHER_A: alias && !alias.includes(':') ? alias : '' } });
+    if (r.code === 0) return { ok: true, data: { opened: r.stdout.trim() || raw } };
+    return { ok: false, error: `I could not find an installed app called "${raw}". If it is a website, use open_url; if it is a file or folder, use find_files then open_path.` };
   }
-  if (IS_MAC) {
-    const r = await run('open', ['-a', name]);
-    return r.code === 0 ? { ok: true, data: { opened: name } } : { ok: false, error: `Could not open ${name}.` };
-  }
-  const r = await run('xdg-open', [name]);
-  return r.code === 0 ? { ok: true, data: { opened: name } } : { ok: false, error: `Could not open ${name}.` };
+  const r = IS_MAC ? await run('open', ['-a', raw]) : await run('xdg-open', [raw]);
+  return r.code === 0 ? { ok: true, data: { opened: raw } } : { ok: false, error: `Could not open ${raw}.` };
 }
+
+const SAFE_SCHEMES = new Set([
+  'http:', 'https:', 'mailto:', 'tel:', 'sms:', 'spotify:', 'ms-settings:', 'whatsapp:', 'discord:', 'steam:', 'ms-clock:',
+  'msteams:', 'zoommtg:', 'outlookcal:', 'bingmaps:', 'ms-screenclip:', 'ms-windows-store:', 'microsoft.windows.camera:',
+]);
 
 export async function openUrl(url: string): Promise<ToolResult> {
   let u: URL;
-  try { u = new URL(url); } catch { return { ok: false, error: 'That is not a valid URL.' }; }
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') return { ok: false, error: 'Only http(s) links can be opened.' };
+  try { u = new URL(String(url).trim()); } catch { return { ok: false, error: 'That is not a valid link.' }; }
+  if (!SAFE_SCHEMES.has(u.protocol)) return { ok: false, error: `Links of type ${u.protocol} are not allowed.` };
   const sh = electronShell();
   if (sh) {
-    await sh.openExternal(u.toString());
-    return { ok: true, data: { opened: u.toString() } };
+    try { await sh.openExternal(u.toString()); return { ok: true, data: { opened: u.toString() } }; }
+    catch (e: any) { return { ok: false, error: e?.message || 'Could not open that link.' }; }
   }
   const r = IS_WIN ? await run('explorer.exe', [u.toString()]) : IS_MAC ? await run('open', [u.toString()]) : await run('xdg-open', [u.toString()]);
-  // explorer.exe returns 1 even on success
   return { ok: IS_WIN ? true : r.code === 0, data: { opened: u.toString() } };
+}
+
+const NO_OPEN_EXT = new Set(['.exe', '.bat', '.cmd', '.com', '.scr', '.msi', '.msix', '.appx', '.ps1', '.psm1', '.vbs', '.vbe', '.js', '.jse', '.wsf', '.wsh', '.hta', '.lnk', '.reg', '.dll', '.jar', '.cpl', '.pif', '.gadget']);
+
+export async function openPath(p: string): Promise<ToolResult> {
+  let input = String(p || '').trim().replace(/^["']|["']$/g, '');
+  if (!input) return { ok: false, error: 'Path is required.' };
+  if (input.startsWith('\\\\') || input.startsWith('//')) return { ok: false, error: 'Network paths are not opened.' };
+  const home = os.homedir();
+  if (input.startsWith('~')) input = path.join(home, input.slice(1));
+  if (!path.isAbsolute(input)) input = path.join(home, input);
+  const full = path.resolve(input);
+  if (!fs.existsSync(full)) return { ok: false, error: 'That path does not exist. Try find_files to locate it.' };
+  const st = fs.statSync(full);
+  if (st.isFile() && NO_OPEN_EXT.has(path.extname(full).toLowerCase())) return { ok: false, error: 'I do not launch programs or scripts by file path. Use open_app for installed apps.' };
+  const sh = electronShell();
+  if (sh) { const err = await sh.openPath(full); return err ? { ok: false, error: err } : { ok: true, data: { opened: full } }; }
+  if (IS_WIN) {
+    const r = await ps('Start-Process -LiteralPath $env:CYPHER_P', { timeout: 8000, env: { CYPHER_P: full } });
+    return r.code === 0 ? { ok: true, data: { opened: full } } : { ok: false, error: r.stderr || 'Could not open it.' };
+  }
+  const r = await run(IS_MAC ? 'open' : 'xdg-open', [full]);
+  return r.code === 0 ? { ok: true, data: { opened: full } } : { ok: false, error: 'Could not open it.' };
+}
+
+export async function findFiles(query: string, folder?: string): Promise<ToolResult> {
+  const tokens = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (!tokens.length) return { ok: false, error: 'Say what to look for.' };
+  let roots = allowedRoots();
+  if (folder) { const s = resolveSafePath(folder); if (!s.ok) return { ok: false, error: s.error }; roots = [s.full]; }
+  const SKIP = new Set(['node_modules', '.git', 'appdata', '$recycle.bin']);
+  const hits: { path: string; type: string; modified: number; size?: number }[] = [];
+  const queue = [...roots];
+  const deadline = Date.now() + 4000;
+  let visited = 0;
+  while (queue.length && visited < 40000 && Date.now() < deadline && hits.length < 200) {
+    const dir = queue.shift()!;
+    let entries: fs.Dirent[] = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+    for (const e of entries) {
+      visited++;
+      const full = path.join(dir, e.name);
+      const lower = e.name.toLowerCase();
+      if (e.isDirectory() && !SKIP.has(lower)) queue.push(full);
+      if (tokens.every((t) => lower.includes(t))) {
+        try { const st = fs.statSync(full); hits.push({ path: full, type: e.isDirectory() ? 'folder' : 'file', modified: st.mtimeMs, size: e.isFile() ? st.size : undefined }); } catch {}
+      }
+    }
+  }
+  hits.sort((a, b) => b.modified - a.modified);
+  return { ok: true, data: { count: hits.length, results: hits.slice(0, 25).map((h) => ({ ...h, modified: new Date(h.modified).toISOString().slice(0, 10) })), complete: queue.length === 0 } };
+}
+
+const TERMINALS: Record<string, string> = { powershell: 'powershell.exe', cmd: 'cmd.exe', terminal: 'wt.exe', regedit: 'regedit.exe' };
+export async function openTerminal(kind: string): Promise<ToolResult> {
+  if (!IS_WIN) return { ok: false, error: 'Only available on Windows.' };
+  const target = TERMINALS[String(kind || '').toLowerCase()];
+  if (!target) return { ok: false, error: `Choose one of: ${Object.keys(TERMINALS).join(', ')}` };
+  let r = await startTarget(target);
+  if (r.code !== 0 && kind === 'terminal') r = await startTarget('powershell.exe');
+  return r.code === 0 ? { ok: true, data: { opened: kind } } : { ok: false, error: `Could not open ${kind}.` };
 }
 
 /* ------------------------------------------------------------------ */

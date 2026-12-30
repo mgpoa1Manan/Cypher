@@ -14,6 +14,7 @@ import fs from 'fs';
 import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
 import { registerAgentRoutes } from './server/agent';
+import { registerOsintRoutes } from './server/osint_routes';
 
 dotenv.config();
 
@@ -26,6 +27,7 @@ app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 // Tool-using agent + speech-to-text (token-guarded when packaged as the desktop app)
 registerAgentRoutes(app);
+registerOsintRoutes(app);
 
 // System Instruction for CYPHER Assistant persona (Strict Honorific: Sir or Master Only)
 const CYPHER_SYSTEM_INSTRUCTION = `You are CYPHER, an ultra-advanced Artificial Intelligence system, laptop tactical bridge, and OSINT Cyber Intelligence Matrix housing a quantum holographic core.

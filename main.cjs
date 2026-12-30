@@ -110,7 +110,7 @@ const baseUrl = () => (DEV_URL ? DEV_URL.replace(/\/$/, '') : `http://127.0.0.1:
 /* ---------- glass (Windows 11 acrylic) ---------- */
 // Acrylic needs Windows 11 22H2+ (build 22621). Older Windows falls back to a dark translucent CSS look.
 const WIN_BUILD = Number((os.release().split('.')[2]) || 0);
-const MATERIAL = process.platform === 'win32' && WIN_BUILD >= 22621 && loadPrefs().glass !== false;
+const MATERIAL = false; // pure-black design: no see-through material
 const glassOpts = () => (MATERIAL ? { backgroundMaterial: 'acrylic', transparent: false } : { transparent: true });
 
 /* ---------- permissions: only our own origin may use mic/camera ---------- */
@@ -125,13 +125,16 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 function targetBounds(m) {
   const d = screen.getPrimaryDisplay();
   const wa = d.workArea, b = d.bounds;
+  // Physical size: assumes a 14" 16:9 panel (31 cm wide), which is the X1 Yoga. DIPs per centimetre:
+  const dipPerCm = b.width / 31;
   if (m === 'notch') {
-    const w = Math.round(clamp(wa.width * 0.15, 170, 230)), h = 38;
-    return { x: Math.round(b.x + (b.width - w) / 2), y: b.y + 6, width: w, height: h };
+    const cm = clamp(Number(prefs.notchCm) || 1.5, 1, 6);
+    const w = Math.round(clamp(cm * dipPerCm, 44, 420)), h = Math.round(clamp(0.6 * dipPerCm, 20, 40));
+    return { x: Math.round(b.x + (b.width - w) / 2), y: b.y, width: w, height: h }; // flush with the top edge, like part of the bezel
   }
   if (m === 'peek') {
-    const w = Math.round(clamp(wa.width * 0.44, 480, 660)), h = Math.round(clamp(wa.height * 0.7, 380, 580));
-    return { x: Math.round(b.x + (b.width - w) / 2), y: b.y + 6, width: w, height: h };
+    const w = Math.round(clamp(wa.width * 0.40, 460, 620)), h = Math.round(clamp(wa.height * 0.7, 380, 560));
+    return { x: Math.round(b.x + (b.width - w) / 2), y: b.y, width: w, height: h };
   }
   // window: remembered position/size, kept on-screen
   const sb = prefs.windowBounds;
@@ -171,7 +174,7 @@ function setMode(m) {
   if (m === 'window') {
     win.setSkipTaskbar(false);
     win.setAlwaysOnTop(!!prefs.windowOnTop, 'floating');
-    win.setResizable(true); win.setMovable(true); win.setFocusable(true);
+    win.setMovable(true); win.setFocusable(true);
   } else {
     win.setSkipTaskbar(true);
     win.setAlwaysOnTop(true, 'screen-saver');
@@ -181,7 +184,7 @@ function setMode(m) {
   }
   animateTo(targetBounds(m));
   win.webContents.send('win:mode', m);
-  if (m === 'window') { win.show(); win.focus(); setTimeout(() => win && !win.isDestroyed() && mode === 'window' && win.setMinimumSize(380, 440), 260); }
+  if (m === 'window') { win.show(); win.focus(); }
 }
 
 /* ---------- windows ---------- */
@@ -190,7 +193,7 @@ function createWindow() {
     ...targetBounds('notch'),
     ...glassOpts(),
     frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
-    hasShadow: true, alwaysOnTop: true, skipTaskbar: true, focusable: false, show: false,
+    hasShadow: false, alwaysOnTop: true, skipTaskbar: true, focusable: false, show: false,
     backgroundColor: '#00000000', title: 'Cypher', icon: path.join(__dirname, '..', 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
   });
@@ -219,6 +222,19 @@ function openConsole() {
   consoleWin.once('ready-to-show', () => consoleWin.show());
   consoleWin.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   consoleWin.on('closed', () => { consoleWin = null; });
+}
+
+let argosWin = null;
+function openArgos() {
+  if (argosWin && !argosWin.isDestroyed()) { argosWin.show(); argosWin.focus(); return; }
+  argosWin = new BrowserWindow({
+    width: 1500, height: 920, minWidth: 1000, minHeight: 640, title: 'ARGOS', backgroundColor: '#000000', autoHideMenuBar: true, show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false },
+  });
+  argosWin.loadURL(`${baseUrl()}/#/argos`);
+  argosWin.once('ready-to-show', () => argosWin.show());
+  argosWin.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  argosWin.on('closed', () => { argosWin = null; });
 }
 
 function summon(listen) {
@@ -261,10 +277,10 @@ function buildTray() {
     { label: 'Open window', click: () => summon(false) },
     { label: 'Shrink to notch', click: () => setMode('notch') },
     { label: 'Open full console  (Ctrl+Shift+C)', click: openConsole },
+    { label: 'Open ARGOS globe  (Ctrl+Shift+G)', click: openArgos },
     { type: 'separator' },
     ...(canUpdate() ? [{ label: 'Check for updates', click: () => updater && updater.checkForUpdates().then((r) => { if (!r || !r.updateInfo || r.updateInfo.version === app.getVersion()) dialog.showMessageBox({ type: 'info', message: 'Cypher is up to date.', buttons: ['OK'] }); }).catch(() => dialog.showMessageBox({ type: 'info', message: 'Could not check for updates right now.', buttons: ['OK'] })) }] : []),
     { label: 'Show log file', click: () => shell.showItemInFolder(path.join(app.getPath('userData'), 'cypher.log')) },
-    { label: 'Glass effect (Windows 11, restarts app)', type: 'checkbox', checked: prefs.glass !== false, click: (i) => { prefs.glass = i.checked; savePrefs(prefs); app.relaunch(); app.exit(0); } },
     { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (i) => app.setLoginItemSettings({ openAtLogin: i.checked }) },
     { type: 'separator' },
     { label: 'Quit Cypher', click: () => app.quit() },
@@ -283,17 +299,19 @@ ipcMain.on('cypher:get-token', (e) => { e.returnValue = TOKEN; });
 ipcMain.on('cypher:get-glass', (e) => { e.returnValue = MATERIAL; });
 
 ipcMain.handle('win:get-state', () => ({
-  mode, material: MATERIAL, idleSeconds: prefs.idleSeconds ?? 10, windowOnTop: !!prefs.windowOnTop,
+  mode, material: MATERIAL, notchCm: prefs.notchCm ?? 1.5, idleSeconds: prefs.idleSeconds ?? 10, windowOnTop: !!prefs.windowOnTop,
   startup: app.getLoginItemSettings().openAtLogin, firstRun: !loadKey(), version: app.getVersion(),
 }));
 ipcMain.on('win:set-mode', (e, m) => { if (['notch', 'peek', 'window'].includes(m)) setMode(m); });
 ipcMain.on('win:set-pref', (e, k, v) => {
   if (k === 'idleSeconds') prefs.idleSeconds = Number(v);
+  else if (k === 'notchCm') { prefs.notchCm = Number(v); if (mode === 'notch' && win) animateTo(targetBounds('notch'), 140); }
   else if (k === 'windowOnTop') { prefs.windowOnTop = !!v; if (mode === 'window' && win) win.setAlwaysOnTop(!!v, 'floating'); }
   else if (k === 'startup') { app.setLoginItemSettings({ openAtLogin: !!v }); return; }
   savePrefs(prefs);
 });
 ipcMain.on('win:open-console', () => openConsole());
+ipcMain.on('win:open-argos', () => openArgos());
 ipcMain.on('win:quit', () => app.quit());
 
 ipcMain.handle('key:status', () => ({ configured: !!process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.length > 8 }));
@@ -317,6 +335,7 @@ app.whenReady().then(async () => {
   setupUpdater();
   try { globalShortcut.register('CommandOrControl+Shift+Space', () => summon(true)); } catch {}
   try { globalShortcut.register('CommandOrControl+Shift+C', openConsole); } catch {}
+  try { globalShortcut.register('CommandOrControl+Shift+G', openArgos); } catch {}
   // rotating the Yoga / docking / changing scaling: re-anchor to the new screen geometry
   const reanchor = () => { if (win && !win.isDestroyed()) { if (anim) { clearInterval(anim); anim = null; } win.setBounds(targetBounds(mode), false); } };
   screen.on('display-metrics-changed', reanchor);

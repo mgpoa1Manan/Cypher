@@ -1,3 +1,4 @@
+import { GEMINI_VOICES } from '../services/tts_client';
 /**
  * @file settings_screen.tsx
  * @description Settings, Hardware Diagnostics & Preferences Screen for CYPHER.
@@ -599,6 +600,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   </option>
                 ))
               )}
+              <optgroup label="Gemini neural voices (female)">
+                {GEMINI_VOICES.map((g) => (
+                  <option key={g.id} value={`gemini:${g.id}`} className="bg-[#0A0A0A] text-white">{g.label}</option>
+                ))}
+              </optgroup>
             </select>
           </div>
 

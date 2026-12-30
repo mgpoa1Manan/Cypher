@@ -4,9 +4,11 @@
  * expands when you hover it. Runs in its own transparent, always-on-top Electron window (route #/notch).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { getActiveApiKey, setActiveApiKey, isConfiguredApiKey } from '../config/gemini_config';
 import { NotchMic } from './notch_voice';
+import { geminiSpeak, stopGemini, GEMINI_VOICES } from '../services/tts_client';
+
+const FEMALE = /(zira|hazel|susan|aria|jenny|sonia|libby|michelle|natasha|clara|samantha|victoria|karen|moira|tessa|fiona|eva|helena|heera|female|woman)/i;
 
 type Orb = 'idle' | 'listening' | 'thinking' | 'speaking' | 'error';
 type Mode = 'notch' | 'peek' | 'window';
@@ -15,25 +17,23 @@ interface Step { tool: string; summary: string; ok: boolean }
 interface Pending { id: string; tool: string; summary: string }
 
 const api: any = (typeof window !== 'undefined' && (window as any).electronAPI) || null;
-const COLORS: Record<Orb, string> = { idle: '#f59e0b', listening: '#22d3ee', thinking: '#fb7185', speaking: '#ffffff', error: '#ef4444' };
+const COLORS: Record<Orb, string> = { idle: '#d4d4d4', listening: '#ffffff', thinking: '#ffffff', speaking: '#ffffff', error: '#ffffff' };
 
 const GLASS_CSS = `
-.gl-root{position:fixed;inset:0;color:#f4f4f6;overflow:hidden;font-family:Rajdhani,"Segoe UI Variable","Segoe UI",sans-serif;-webkit-user-select:none;user-select:none}
-.gl-tint{position:absolute;inset:0;background:
-  linear-gradient(145deg,rgba(255,255,255,.13),rgba(255,255,255,.025) 40%,rgba(255,255,255,.07)),
-  rgba(8,8,13,var(--tint,.5))}
-.gl-glow{position:absolute;left:-15%;right:-15%;top:-35%;height:75%;background:radial-gradient(55% 60% at 50% 100%,var(--accent,#f59e0b),transparent 72%);opacity:.20;filter:blur(34px);transition:background .4s}
-.gl-edge{position:absolute;inset:0;pointer-events:none;border:1px solid rgba(255,255,255,.17);box-shadow:inset 0 1px 0 rgba(255,255,255,.30),inset 0 -1px 0 rgba(255,255,255,.05)}
-.gl-card{background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.15);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 8px 24px rgba(0,0,0,.25);backdrop-filter:blur(16px) saturate(1.5);border-radius:18px}
-.gl-bubble-user{background:linear-gradient(160deg,rgba(255,255,255,.20),rgba(255,255,255,.08));border:1px solid rgba(255,255,255,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
-.gl-btn{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.15);transition:background .15s,transform .1s}
-.gl-btn:hover{background:rgba(255,255,255,.18)} .gl-btn:active{transform:scale(.94)}
-.gl-btn.on{background:rgba(255,255,255,.26)}
-.gl-input{background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.16);box-shadow:inset 0 2px 6px rgba(0,0,0,.35)}
-.gl-input:focus-within{border-color:rgba(255,255,255,.4)}
-.gl-chip{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(8px)}
+.gl-root{position:fixed;inset:0;color:#fff;overflow:hidden;font-family:Inter,"Segoe UI Variable Text","Segoe UI",sans-serif;-webkit-user-select:none;user-select:none}
+.gl-tint{position:absolute;inset:0;background:#000}
+.gl-edge{position:absolute;inset:0;pointer-events:none;border:1px solid rgba(255,255,255,.12)}
+.gl-card{background:#000;border:1px solid rgba(255,255,255,.18);border-radius:16px}
+.gl-bubble-user{background:#fff;color:#000;font-size:14px;font-weight:500}
+.gl-btn{background:#000;border:1px solid rgba(255,255,255,.20);transition:background .15s,color .15s,transform .1s}
+.gl-btn:hover,.gl-btn.on{background:#fff;color:#000} .gl-btn:active{transform:scale(.94)}
+.gl-input{background:#000;border:1px solid rgba(255,255,255,.24)}
+.gl-input:focus-within{border-color:#fff}
+.gl-chip{background:#000;border:1px solid rgba(255,255,255,.22)}
+.gl-serif{font-family:"Cormorant Garamond","Playfair Display",Georgia,serif;font-size:21px;line-height:1.28;font-weight:500;letter-spacing:.01em}
+.gl-title{font-weight:300;letter-spacing:.55em}
 .drag{-webkit-app-region:drag} .nodrag{-webkit-app-region:no-drag}
-.gl-scroll::-webkit-scrollbar{width:6px}.gl-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:3px}
+.gl-scroll::-webkit-scrollbar{width:5px}.gl-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.25);border-radius:3px}
 `;
 
 function authHeaders(): Record<string, string> {
@@ -65,6 +65,13 @@ export default function NotchApp() {
   const [handsFree, setHandsFree] = useState(false);
   const [startup, setStartup] = useState(false);
   const [version, setVersion] = useState('');
+  const [notchCm, setNotchCm] = useState(1.5);
+  const [voicePref, setVoicePref] = useState<{ engine: 'gemini' | 'system'; voice: string }>(() => { try { return JSON.parse(localStorage.getItem('cypher_voice_v2') || ''); } catch { return { engine: 'system', voice: '' }; } });
+  const voicePrefRef = useRef(voicePref); voicePrefRef.current = voicePref;
+  const [sysVoices, setSysVoices] = useState<SpeechSynthesisVoice[]>([]);
+  useEffect(() => { const l = () => setSysVoices(window.speechSynthesis.getVoices()); l(); window.speechSynthesis.onvoiceschanged = l; }, []);
+  const [vw, setVw] = useState(typeof window !== 'undefined' ? window.innerWidth : 300);
+  useEffect(() => { const f = () => setVw(window.innerWidth); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
 
   const mic = useRef(new NotchMic());
   const abort = useRef<AbortController | null>(null);
@@ -95,7 +102,7 @@ export default function NotchApp() {
   /* initial state from the shell */
   useEffect(() => {
     api?.win?.getState().then((st: any) => {
-      setModeState(st.mode); setMaterial(!!st.material); setIdleSeconds(st.idleSeconds); setOnTop(!!st.windowOnTop); setStartup(!!st.startup); setVersion(st.version || '');
+      setModeState(st.mode); setMaterial(!!st.material); setIdleSeconds(st.idleSeconds); setOnTop(!!st.windowOnTop); setStartup(!!st.startup); setVersion(st.version || ''); setNotchCm(st.notchCm ?? 1.5);
       if (st.firstRun) { setNeedsKey(true); setShowSettings(true); setMode('window'); }
     });
     const status = api?.key ? api.key.status() : Promise.resolve({ configured: isConfiguredApiKey(getActiveApiKey()) });
@@ -138,22 +145,32 @@ export default function NotchApp() {
   };
 
   /* ---------- speech out ---------- */
-  const speak = useCallback((text: string) => {
-    const clean = stripForSpeech(text); if (!clean || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(clean);
-    try {
-      const s = JSON.parse(localStorage.getItem('cypher_assistant_settings_v1') || '{}');
-      if (s.autoSpeak === false) return;
-      u.rate = s.rate || 1.02; u.pitch = s.pitch || 1; u.volume = s.volume ?? 0.9;
-      const v = window.speechSynthesis.getVoices().find((x) => x.voiceURI === s.voiceURI) ||
-        window.speechSynthesis.getVoices().find((x) => /natural|online|guy|ryan|david/i.test(x.name) && x.lang.startsWith('en'));
-      if (v) u.voice = v;
-    } catch {}
-    u.onstart = () => { live.current.speaking = true; mic.current.paused = true; setOrb('speaking'); };
-    u.onend = u.onerror = () => { live.current.speaking = false; mic.current.paused = false; setOrb((o) => (o === 'speaking' ? (live.current.listening ? 'listening' : 'idle') : o)); };
-    window.speechSynthesis.speak(u);
+  const finishSpeaking = useCallback(() => {
+    live.current.speaking = false; mic.current.paused = false;
+    setOrb((o) => (o === 'speaking' ? (live.current.listening ? 'listening' : 'idle') : o));
   }, []);
+  const systemSpeak = useCallback((clean: string) => {
+    const u = new SpeechSynthesisUtterance(clean);
+    try { const s = JSON.parse(localStorage.getItem('cypher_assistant_settings_v1') || '{}'); u.rate = s.rate || 1; u.pitch = s.pitch || 1; u.volume = s.volume ?? 0.9; } catch {}
+    const vs = window.speechSynthesis.getVoices(), vp = voicePrefRef.current;
+    const v = (vp.engine === 'system' && vp.voice && vs.find((x) => x.voiceURI === vp.voice)) || vs.find((x) => FEMALE.test(x.name) && x.lang.startsWith('en'));
+    if (v) u.voice = v;
+    u.onstart = () => { live.current.speaking = true; mic.current.paused = true; setOrb('speaking'); };
+    u.onend = u.onerror = finishSpeaking;
+    window.speechSynthesis.speak(u);
+  }, [finishSpeaking]);
+  const speak = useCallback((text: string) => {
+    const clean = stripForSpeech(text); if (!clean) return;
+    try { if (JSON.parse(localStorage.getItem('cypher_assistant_settings_v1') || '{}').autoSpeak === false) return; } catch {}
+    window.speechSynthesis?.cancel(); stopGemini();
+    const vp = voicePrefRef.current;
+    if (vp.engine === 'gemini') {
+      live.current.speaking = true; mic.current.paused = true; setOrb('speaking');
+      geminiSpeak(clean, vp.voice || 'Kore', { volume: 0.95 }).then(finishSpeaking).catch(() => { finishSpeaking(); systemSpeak(clean); });
+      return;
+    }
+    systemSpeak(clean);
+  }, [systemSpeak, finishSpeaking]);
 
   /* ---------- talking to the agent ---------- */
   const applyResult = useCallback((r: any) => {
@@ -235,7 +252,7 @@ export default function NotchApp() {
   };
 
   const stopAll = useCallback(() => {
-    abort.current?.abort(); window.speechSynthesis?.cancel(); mic.current.stop();
+    abort.current?.abort(); window.speechSynthesis?.cancel(); stopGemini(); mic.current.stop();
     live.current.listening = false; live.current.speaking = false; setBusy(false); setOrb('idle'); setLevel(0); setPending(null); setHandsFree(false);
   }, []);
 
@@ -249,23 +266,19 @@ export default function NotchApp() {
   /* ---------- render ---------- */
   const color = COLORS[orb];
   const lastCypher = [...msgs].reverse().find((m) => m.role === 'cypher');
-  const radius = mode === 'notch' ? 12 : mode === 'peek' ? 22 : 12;
-  const rootStyle: React.CSSProperties = { ['--tint' as any]: material ? 0.42 : 0.9, ['--accent' as any]: color, borderRadius: radius };
+  const radius = mode === 'notch' ? '0 0 14px 14px' : mode === 'peek' ? '0 0 30px 30px' : '18px';
+  const rootStyle: React.CSSProperties = { borderRadius: radius };
 
   return (
     <div className="gl-root" style={rootStyle} onPointerEnter={onEnter} onPointerLeave={onLeave} onPointerDown={onDown}>
       <style>{GLASS_CSS}</style>
       <div className="gl-tint" style={{ borderRadius: radius }} />
-      <div className="gl-glow" />
-      <div className="gl-edge" style={{ borderRadius: radius }} />
+      <div className="gl-edge" style={{ borderRadius: radius, borderTopColor: mode === 'window' ? undefined : 'transparent' }} />
 
       {mode === 'notch' ? (
-        <div className="absolute inset-0 flex items-center justify-between px-3.5 cursor-pointer" onClick={() => setMode('peek')}>
-          <OrbDot color={color} level={level} active={orb !== 'idle'} size={14} />
-          <span className="text-[11px] tracking-[0.3em] text-white/75 truncate max-w-[60%]">
-            {orb === 'thinking' ? 'THINKING' : orb === 'listening' ? 'LISTENING' : orb === 'speaking' ? (lastCypher?.text.slice(0, 16) || 'SPEAKING') : 'CYPHER'}
-          </span>
-          <span className="w-[14px]" />
+        <div className="absolute inset-0 flex items-center justify-center gap-2 cursor-pointer" onClick={() => setMode('peek')}>
+          <OrbDot color={color} level={level} active={orb !== 'idle'} size={vw < 110 ? 8 : 11} />
+          {vw >= 110 && <span className="text-[10px] tracking-[0.45em] text-white/85 truncate">{orb === 'thinking' ? 'THINKING' : orb === 'listening' ? 'LISTENING' : 'CYPHER'}</span>}
         </div>
       ) : (
         <div className="absolute inset-0 flex flex-col">
@@ -273,13 +286,14 @@ export default function NotchApp() {
           <div className={`flex items-center gap-3 px-4 pt-3 pb-2 ${mode === 'window' ? 'drag' : ''}`}>
             <OrbDot color={color} level={level} active={orb !== 'idle'} size={24} />
             <div className="flex-1 leading-tight">
-              <div className="text-[13px] tracking-[0.35em] text-white/90">CYPHER</div>
+              <div className="gl-title text-[13px] text-white">CYPHER</div>
               <div className="text-[10px] tracking-[0.2em] text-white/45 uppercase">{handsFree ? 'hands-free · say "Cypher…"' : orb === 'idle' ? 'standing by' : orb}</div>
             </div>
             <div className="flex gap-1.5 nodrag">
               {mode === 'peek' && <IconBtn title="Open as window" onClick={() => setMode('window')}>⧉</IconBtn>}
-              {mode === 'window' && <IconBtn title="Always on top" active={onTop} onClick={() => { const v = !onTop; setOnTop(v); api?.win?.setPref('windowOnTop', v); }}>📌</IconBtn>}
+              {mode === 'window' && <IconBtn title="Always on top" active={onTop} onClick={() => { const v = !onTop; setOnTop(v); api?.win?.setPref('windowOnTop', v); }}>⊤</IconBtn>}
               {mode === 'peek' && <IconBtn title="Keep open" active={keepOpen} onClick={() => setKeepOpen((v) => !v)}>⚓</IconBtn>}
+              <IconBtn title="ARGOS live globe" onClick={() => api?.win?.openArgos()}>◍</IconBtn>
               <IconBtn title="Full console" onClick={() => api?.win?.openConsole()}>⤢</IconBtn>
               <IconBtn title="Settings" active={showSettings} onClick={() => setShowSettings((v) => !v)}>⚙</IconBtn>
               <IconBtn title="Shrink to notch" onClick={() => setMode('notch')}>▾</IconBtn>
@@ -290,7 +304,7 @@ export default function NotchApp() {
           <div ref={scroller} className="gl-scroll flex-1 overflow-y-auto px-4 pb-2 space-y-3 text-[15px]">
             {showSettings && (
               <div className="gl-card p-4 space-y-3">
-                <div className="text-[12px] tracking-widest text-white/65">GEMINI API KEY {needsKey && <span className="text-amber-300">· required</span>}</div>
+                <div className="text-[12px] tracking-widest text-white/65">GEMINI API KEY {needsKey && <span className="text-white">· required</span>}</div>
                 <div className="flex gap-2">
                   <input value={keyInput} onChange={(e) => setKeyInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && saveKey()} type="password" placeholder="Paste key (starts with AIza…)" className="gl-input flex-1 rounded-xl px-3 py-2.5 text-sm outline-none" />
                   <button onClick={saveKey} className="px-4 rounded-xl bg-white text-black text-sm font-semibold">Save</button>
@@ -304,10 +318,21 @@ export default function NotchApp() {
                         <option value={5}>5 s</option><option value={10}>10 s</option><option value={30}>30 s</option><option value={0}>never</option>
                       </select> of not using it
                     </label>
+                    <label className="flex items-center gap-2 text-[13px] text-white/75">Voice
+                      <select value={`${voicePref.engine}:${voicePref.voice}`} onChange={(e) => { const [engine, ...r] = e.target.value.split(':'); const vp = { engine: engine as 'gemini' | 'system', voice: r.join(':') }; setVoicePref(vp); localStorage.setItem('cypher_voice_v2', JSON.stringify(vp)); setTimeout(() => speak('Good evening. All systems are ready.'), 150); }} className="gl-input rounded-lg px-2 py-1 text-[13px] flex-1 min-w-0">
+                        <option value="system:">Automatic (best female on this PC)</option>
+                        <optgroup label="Gemini neural voices, female (uses API quota)">{GEMINI_VOICES.map((v) => <option key={v.id} value={`gemini:${v.id}`}>{v.label}</option>)}</optgroup>
+                        <optgroup label="Female voices on this PC">{sysVoices.filter((v) => FEMALE.test(v.name)).map((v) => <option key={v.voiceURI} value={`system:${v.voiceURI}`}>{v.name}</option>)}</optgroup>
+                        <optgroup label="Other voices on this PC">{sysVoices.filter((v) => !FEMALE.test(v.name)).map((v) => <option key={v.voiceURI} value={`system:${v.voiceURI}`}>{v.name}</option>)}</optgroup>
+                      </select>
+                    </label>
+                    <label className="flex items-center gap-2 text-[13px] text-white/75">Notch size
+                      <select value={notchCm} onChange={(e) => { const v = Number(e.target.value); setNotchCm(v); api.win.setPref('notchCm', v); }} className="gl-input rounded-lg px-2 py-1 text-[13px]"><option value={1.5}>1.5 cm</option><option value={2.5}>2.5 cm</option><option value={4}>4 cm</option></select>
+                    </label>
                     <label className="flex items-center gap-2 text-[13px] text-white/75"><input type="checkbox" checked={startup} onChange={(e) => { setStartup(e.target.checked); api.win.setPref('startup', e.target.checked); }} /> Start with Windows</label>
                   </>
                 )}
-                <div className="flex gap-3 text-[12px] text-white/40"><span>Ctrl+Shift+Space talk</span><span>Esc stop</span>{version && <span>v{version}</span>}{api && <button className="ml-auto text-red-300/80 hover:text-red-200" onClick={() => api.win.quit()}>Quit Cypher</button>}</div>
+                <div className="flex gap-3 text-[12px] text-white/40"><span>Ctrl+Shift+Space talk</span><span>Esc stop</span>{version && <span>v{version}</span>}{api && <button className="ml-auto text-white/60 hover:text-white" onClick={() => api.win.quit()}>Quit Cypher</button>}</div>
               </div>
             )}
 
@@ -316,20 +341,20 @@ export default function NotchApp() {
             )}
             {msgs.map((m) => (
               <div key={m.id} className={m.role === 'user' ? 'flex justify-end' : 'flex'}>
-                <div className={m.role === 'user' ? 'gl-bubble-user max-w-[85%] rounded-2xl rounded-br-md px-4 py-2' : 'gl-card max-w-[94%] px-4 py-2.5 text-white/95 whitespace-pre-wrap leading-snug !rounded-bl-md'}>{m.text}</div>
+                <div className={m.role === 'user' ? 'gl-bubble-user max-w-[85%] rounded-2xl rounded-br-md px-4 py-2' : 'max-w-[94%] gl-serif text-white whitespace-pre-wrap'}>{m.text}</div>
               </div>
             ))}
             {steps.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
-                {steps.map((s, i) => <span key={i} className={`gl-chip text-[11px] px-2.5 py-1 rounded-full ${s.ok ? 'text-cyan-100/85' : 'text-red-200/85'}`}>{s.ok ? '✓' : '✕'} {s.summary}</span>)}
+                {steps.map((s, i) => <span key={i} className={`gl-chip text-[11px] px-2.5 py-1 rounded-full ${s.ok ? 'text-white/85' : 'text-white/45'}`}>{s.ok ? '✓' : '✕'} {s.summary}</span>)}
               </div>
             )}
             {pending && (
-              <div className="gl-card p-4 space-y-3" style={{ borderColor: 'rgba(251,191,36,.5)' }}>
-                <div className="text-[11px] tracking-[0.25em] text-amber-300">APPROVAL NEEDED</div>
+              <div className="gl-card p-4 space-y-3" style={{ borderColor: 'rgba(255,255,255,.7)' }}>
+                <div className="text-[11px] tracking-[0.25em] text-white">APPROVAL NEEDED</div>
                 <pre className="whitespace-pre-wrap break-words text-[13px] text-white/90 font-mono leading-snug max-h-40 overflow-auto">{pending.summary}</pre>
                 <div className="flex gap-2">
-                  <button onClick={() => decide(true)} className="flex-1 py-2.5 rounded-xl bg-amber-400 text-black font-semibold">Approve</button>
+                  <button onClick={() => decide(true)} className="flex-1 py-2.5 rounded-xl bg-white text-black font-semibold">Approve</button>
                   <button onClick={() => decide(false)} className="gl-btn flex-1 py-2.5 rounded-xl">Deny</button>
                 </div>
               </div>
@@ -341,8 +366,8 @@ export default function NotchApp() {
           <div className="p-3 pt-1">
             <div className="gl-input flex items-center gap-2 rounded-full pl-5 pr-1.5 py-1.5">
               <input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send(input)} placeholder={needsKey ? 'Add your API key in ⚙ first' : 'Ask Cypher…'} className="flex-1 bg-transparent outline-none text-[15px] placeholder:text-white/35 min-w-0" />
-              {(busy || orb === 'speaking') && <button onClick={stopAll} className="w-10 h-10 rounded-full bg-red-500/25 text-red-200 hover:bg-red-500/40" title="Stop (Esc)">■</button>}
-              <button onClick={() => startListening(true)} title="Talk" className={`w-10 h-10 rounded-full flex items-center justify-center ${orb === 'listening' ? 'bg-cyan-300 text-black' : 'gl-btn'}`}>🎙</button>
+              {(busy || orb === 'speaking') && <button onClick={stopAll} className="w-10 h-10 rounded-full gl-btn" title="Stop (Esc)">■</button>}
+              <button onClick={() => startListening(true)} title="Talk" className={`w-10 h-10 rounded-full flex items-center justify-center ${orb === 'listening' ? 'bg-white text-black' : 'gl-btn'}`}>◉</button>
               <button onClick={() => send(input)} disabled={!input.trim() || busy} className="w-10 h-10 rounded-full bg-white text-black disabled:opacity-30 font-bold">↑</button>
             </div>
           </div>
@@ -360,7 +385,7 @@ function OrbDot({ color, level, active, size }: { color: string; level: number; 
   const scale = 1 + level * 0.9;
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
-      <div className="absolute inset-0 rounded-full" style={{ background: `radial-gradient(circle at 35% 30%, #fff, ${color} 55%, transparent 75%)`, boxShadow: `0 0 ${active ? 18 : 8}px ${color}`, transform: `scale(${scale})`, transition: 'transform 70ms linear, box-shadow .3s' }} />
+      <div className="absolute inset-0 rounded-full" style={{ background: `radial-gradient(circle at 35% 30%, #fff, ${color} 60%, transparent 78%)`, boxShadow: `0 0 ${active ? 14 : 5}px rgba(255,255,255,.55)`, transform: `scale(${scale})`, transition: 'transform 70ms linear, box-shadow .3s' }} />
       {active && <div className="absolute inset-[-4px] rounded-full border animate-ping" style={{ borderColor: color, opacity: 0.4 }} />}
     </div>
   );

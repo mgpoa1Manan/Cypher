@@ -73,12 +73,10 @@ pre {
 }
 
 
-/* ---- Glass mode (Windows 11 acrylic): the console's solid black root becomes see-through ---- */
-html.cypher-glass, html.cypher-glass body { background: transparent !important; }
-html.cypher-glass #cypher-app-root { background: rgba(6, 6, 10, 0.42) !important; }
-html.cypher-glass [class*="bg-[#000000]"] { background-color: rgba(0, 0, 0, 0.25) !important; }
-html.cypher-glass [class*="/95"], html.cypher-glass [class*="/90"], html.cypher-glass [class*="/85"] {
-  background-color: rgba(12, 12, 18, 0.5) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(1.5);
-  backdrop-filter: blur(22px) saturate(1.5);
+/* ---- Black & white theme for the full console ---- */
+html.cypher-mono { filter: grayscale(1) contrast(1.06); background: #000 !important; }
+html.cypher-mono body, html.cypher-mono #root, html.cypher-mono #cypher-app-root { background: #000 !important; }
+html.cypher-mono [class*="bg-gray-"], html.cypher-mono [class*="bg-zinc-"], html.cypher-mono [class*="bg-neutral-"],
+html.cypher-mono [class*="bg-slate-"], html.cypher-mono [class*="bg-stone-"], html.cypher-mono [class*="bg-[#0"], html.cypher-mono [class*="bg-[#1"] {
+  background-color: #000 !important;
 }
