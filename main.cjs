@@ -224,6 +224,16 @@ function openConsole() {
   consoleWin.on('closed', () => { consoleWin = null; });
 }
 
+// Talk key (default F12, which is the star key on a ThinkPad). Voice starts in place: the window does not open or move.
+const TALK_KEYS = ['F12', 'F9', 'F8', 'Insert', 'CommandOrControl+Alt+Space', 'CommandOrControl+Shift+Space'];
+let talkKeyOk = true;
+function talk() { if (win && !win.isDestroyed()) win.webContents.send('win:summon', { listen: true }); }
+function applyTalkKeys() {
+  for (const k of TALK_KEYS) { try { globalShortcut.unregister(k); } catch {} }
+  const key = TALK_KEYS.includes(prefs.talkKey) ? prefs.talkKey : 'F12';
+  try { talkKeyOk = !!globalShortcut.register(key, talk); } catch { talkKeyOk = false; }
+}
+
 let argosWin = null;
 function openArgos() {
   if (argosWin && !argosWin.isDestroyed()) { argosWin.show(); argosWin.focus(); return; }
@@ -273,7 +283,7 @@ function buildTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: `Cypher v${app.getVersion()}${isPortable ? ' (portable)' : ''}`, enabled: false },
     { type: 'separator' },
-    { label: 'Talk to Cypher  (Ctrl+Shift+Space)', click: () => summon(true) },
+    { label: 'Talk to Cypher', click: talk },
     { label: 'Open window', click: () => summon(false) },
     { label: 'Shrink to notch', click: () => setMode('notch') },
     { label: 'Open full console  (Ctrl+Shift+C)', click: openConsole },
@@ -299,12 +309,13 @@ ipcMain.on('cypher:get-token', (e) => { e.returnValue = TOKEN; });
 ipcMain.on('cypher:get-glass', (e) => { e.returnValue = MATERIAL; });
 
 ipcMain.handle('win:get-state', () => ({
-  mode, material: MATERIAL, notchCm: prefs.notchCm ?? 1.5, idleSeconds: prefs.idleSeconds ?? 10, windowOnTop: !!prefs.windowOnTop,
+  mode, talkKey: TALK_KEYS.includes(prefs.talkKey) ? prefs.talkKey : 'F12', talkKeyOk, material: MATERIAL, notchCm: prefs.notchCm ?? 1.5, idleSeconds: prefs.idleSeconds ?? 10, windowOnTop: !!prefs.windowOnTop,
   startup: app.getLoginItemSettings().openAtLogin, firstRun: !loadKey(), version: app.getVersion(),
 }));
 ipcMain.on('win:set-mode', (e, m) => { if (['notch', 'peek', 'window'].includes(m)) setMode(m); });
 ipcMain.on('win:set-pref', (e, k, v) => {
   if (k === 'idleSeconds') prefs.idleSeconds = Number(v);
+  else if (k === 'talkKey') { prefs.talkKey = String(v); applyTalkKeys(); }
   else if (k === 'notchCm') { prefs.notchCm = Number(v); if (mode === 'notch' && win) animateTo(targetBounds('notch'), 140); }
   else if (k === 'windowOnTop') { prefs.windowOnTop = !!v; if (mode === 'window' && win) win.setAlwaysOnTop(!!v, 'floating'); }
   else if (k === 'startup') { app.setLoginItemSettings({ openAtLogin: !!v }); return; }
@@ -333,7 +344,7 @@ app.whenReady().then(async () => {
   createWindow();
   buildTray();
   setupUpdater();
-  try { globalShortcut.register('CommandOrControl+Shift+Space', () => summon(true)); } catch {}
+  applyTalkKeys();
   try { globalShortcut.register('CommandOrControl+Shift+C', openConsole); } catch {}
   try { globalShortcut.register('CommandOrControl+Shift+G', openArgos); } catch {}
   // rotating the Yoga / docking / changing scaling: re-anchor to the new screen geometry

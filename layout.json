@@ -36,6 +36,7 @@
  ],
  "src/notch": [
   "NotchApp.tsx",
+  "ag_ring.ts",
   "notch_voice.ts"
  ],
  "src/services": [

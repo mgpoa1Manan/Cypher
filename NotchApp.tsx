@@ -6,8 +6,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getActiveApiKey, setActiveApiKey, isConfiguredApiKey } from '../config/gemini_config';
 import { NotchMic } from './notch_voice';
+import { drawAGRing } from './ag_ring';
 import { geminiSpeak, stopGemini, GEMINI_VOICES } from '../services/tts_client';
 
+const SPEED_PRESET = 'Reply in one or two short sentences unless I ask for detail. Never explain what you are about to do. Answer simple questions immediately without using tools. Do the task first, ask questions only if you truly cannot proceed. Open apps and websites directly.';
 const SWATCHES = ['#ffffff', '#f59e0b', '#22d3ee', '#a78bfa', '#fb7185', '#34d399'];
 const FEMALE = /(zira|hazel|susan|aria|jenny|sonia|libby|michelle|natasha|clara|samantha|victoria|karen|moira|tessa|fiona|eva|helena|heera|female|woman)/i;
 
@@ -33,14 +35,7 @@ const GLASS_CSS = `
 .gl-chip{background:#000;border:1px solid rgba(255,255,255,.22)}
 .gl-serif{font-family:"Cormorant Garamond","Playfair Display",Georgia,serif;font-size:21px;line-height:1.28;font-weight:500;letter-spacing:.01em}
 .gl-title{font-weight:300;letter-spacing:.55em}
-@keyframes ag-spin{to{transform:rotate(360deg)}}
-@keyframes ag-pulse{0%,100%{opacity:.7;transform:scale(1)}50%{opacity:1;transform:scale(1.08)}}
 @keyframes gl-fade{from{opacity:0}to{opacity:1}}
-.ag-halo{position:absolute;inset:-42%;border-radius:50%;pointer-events:none;animation:ag-pulse 2.6s ease-in-out infinite;will-change:transform,opacity}
-.ag-halo i{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,#4285F4,#34A853,#FBBC05,#EA4335,#4285F4);animation:ag-spin 7s linear infinite;
-  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2px))}
-.ag-halo i.glow{filter:blur(4px);opacity:.55;-webkit-mask:none;mask:none;background:conic-gradient(from 0deg,rgba(66,133,244,.0) 0%,#4285F4 12%,rgba(52,168,83,.0) 25%,#34A853 37%,rgba(251,188,5,.0) 50%,#FBBC05 62%,rgba(234,67,53,.0) 75%,#EA4335 87%,rgba(66,133,244,.0) 100%)}
-.ag-halo.fast i{animation-duration:2.2s}.ag-halo.fast{animation-duration:1.3s}
 .drag{-webkit-app-region:drag} .nodrag{-webkit-app-region:no-drag}
 .gl-scroll::-webkit-scrollbar{width:5px}.gl-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.25);border-radius:3px}
 `;
@@ -76,6 +71,10 @@ export default function NotchApp() {
   const [version, setVersion] = useState('');
   const [notchCm, setNotchCm] = useState(1.5);
   const [orbColor, setOrbColor] = useState(() => localStorage.getItem('cypher_orb_color') || '#ffffff');
+  const [talkKey, setTalkKey] = useState('F12');
+  const [talkOk, setTalkOk] = useState(true);
+  const [speed, setSpeed] = useState(() => localStorage.getItem('cypher_speed') || 'fast');
+  const [custom, setCustom] = useState(() => localStorage.getItem('cypher_custom_instructions') || '');
   const [accent, setAccent] = useState(() => localStorage.getItem('cypher_accent') || '#ffffff');
   const [voicePref, setVoicePref] = useState<{ engine: 'gemini' | 'system'; voice: string }>(() => { try { return JSON.parse(localStorage.getItem('cypher_voice_v2') || ''); } catch { return { engine: 'system', voice: '' }; } });
   const voicePrefRef = useRef(voicePref); voicePrefRef.current = voicePref;
@@ -113,13 +112,13 @@ export default function NotchApp() {
   /* initial state from the shell */
   useEffect(() => {
     api?.win?.getState().then((st: any) => {
-      setModeState(st.mode); setMaterial(!!st.material); setIdleSeconds(st.idleSeconds); setOnTop(!!st.windowOnTop); setStartup(!!st.startup); setVersion(st.version || ''); setNotchCm(st.notchCm ?? 1.5);
+      setModeState(st.mode); setMaterial(!!st.material); setIdleSeconds(st.idleSeconds); setOnTop(!!st.windowOnTop); setStartup(!!st.startup); setVersion(st.version || ''); setNotchCm(st.notchCm ?? 1.5); setTalkKey(st.talkKey || 'F12'); setTalkOk(st.talkKeyOk !== false);
       if (st.firstRun) { setNeedsKey(true); setShowSettings(true); setMode('window'); }
     });
     const status = api?.key ? api.key.status() : Promise.resolve({ configured: isConfiguredApiKey(getActiveApiKey()) });
     status.then((s: any) => { if (!s.configured) { setNeedsKey(true); setShowSettings(true); setMode('window'); } });
     const offMode = api?.win?.onMode((m: Mode) => setModeState(m));
-    const offSummon = api?.win?.onSummon((d: any) => { clearTimer(); if (d?.listen) setTimeout(() => startListening(true), 300); });
+    const offSummon = api?.win?.onSummon((d: any) => { clearTimer(); if (d?.listen) startListening(true); });
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') stopAll(); };
     window.addEventListener('keydown', onKey);
     // leaving the window alone for a while folds it back into the notch
@@ -210,7 +209,7 @@ export default function NotchApp() {
     setBusy(true); setOrb('thinking');
     const ctl = new AbortController(); abort.current = ctl;
     try {
-      const res = await fetch('/api/agent/chat', { method: 'POST', headers: authHeaders(), signal: ctl.signal, body: JSON.stringify({ prompt, history, clientApiKey: clientKey() }) });
+      const res = await fetch('/api/agent/chat', { method: 'POST', headers: authHeaders(), signal: ctl.signal, body: JSON.stringify({ prompt, history, clientApiKey: clientKey(), mode: localStorage.getItem('cypher_speed') || 'fast', customInstructions: localStorage.getItem('cypher_custom_instructions') || '' }) });
       applyResult(await res.json());
     } catch (e: any) {
       if (e?.name !== 'AbortError') { setOrb('error'); setMsgs((p) => [...p, { id: crypto.randomUUID(), role: 'cypher', text: 'I lost the connection to my core. Try again.' }]); }
@@ -248,7 +247,7 @@ export default function NotchApp() {
 
   const startListening = useCallback(async (once: boolean) => {
     if (mic.current.active) { mic.current.stop(); live.current.listening = false; setOrb('idle'); setLevel(0); return; }
-    window.speechSynthesis?.cancel();
+    window.speechSynthesis?.cancel(); stopGemini(); live.current.speaking = false; mic.current.paused = false;
     live.current.listening = true; setOrb('listening');
     await mic.current.start({
       once, onLevel: setLevel,
@@ -337,6 +336,20 @@ export default function NotchApp() {
                       {SWATCHES.map((c) => <button key={c} title={c} onClick={() => { setAccent(c); localStorage.setItem('cypher_accent', c); document.documentElement.style.setProperty('--cy-accent', c); }} style={{ background: c, outline: accent === c ? '2px solid #fff' : 'none', outlineOffset: 2 }} className="w-5 h-5 rounded-full border border-white/30" />)}
                       <input type="color" value={accent} onChange={(e) => { setAccent(e.target.value); localStorage.setItem('cypher_accent', e.target.value); document.documentElement.style.setProperty('--cy-accent', e.target.value); }} className="w-6 h-6 bg-transparent border-0 p-0" />
                     </div>
+                    <label className="flex items-center gap-2 text-[13px] text-white/75">Talk key
+                      <select value={talkKey} onChange={(e) => { setTalkKey(e.target.value); api.win.setPref('talkKey', e.target.value); api.win.getState().then((st: any) => setTalkOk(st.talkKeyOk !== false)); }} className="gl-input rounded-lg px-2 py-1 text-[13px]">
+                        <option value="F12">F12 (★ star key)</option><option value="F9">F9</option><option value="F8">F8</option><option value="Insert">Insert</option>
+                        <option value="CommandOrControl+Alt+Space">Ctrl + Alt + Space</option><option value="CommandOrControl+Shift+Space">Ctrl + Shift + Space</option>
+                      </select>
+                    </label>
+                    {!talkOk && <div className="text-[12px] text-white/60">Another app is using that key. Pick a different one.</div>}
+                    <label className="flex items-center gap-2 text-[13px] text-white/75">Speed
+                      <select value={speed} onChange={(e) => { setSpeed(e.target.value); localStorage.setItem('cypher_speed', e.target.value); }} className="gl-input rounded-lg px-2 py-1 text-[13px]"><option value="fast">Fast (recommended)</option><option value="smart">Smart (slower, deeper)</option></select>
+                    </label>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[13px] text-white/75">My instructions for Cypher<button className="text-[11px] text-white/55 hover:text-white underline" onClick={() => { setCustom(SPEED_PRESET); localStorage.setItem('cypher_custom_instructions', SPEED_PRESET); }}>Use fast preset</button></div>
+                      <textarea value={custom} maxLength={1500} onChange={(e) => { setCustom(e.target.value); localStorage.setItem('cypher_custom_instructions', e.target.value); }} placeholder="e.g. Keep replies short. Call me Sir. Prefer Spotify for music." className="gl-input w-full rounded-lg px-3 py-2 text-[12px] h-20 resize-none outline-none" />
+                    </div>
                     <label className="flex items-center gap-2 text-[13px] text-white/75">Voice
                       <select value={`${voicePref.engine}:${voicePref.voice}`} onChange={(e) => { const [engine, ...r] = e.target.value.split(':'); const vp = { engine: engine as 'gemini' | 'system', voice: r.join(':') }; setVoicePref(vp); localStorage.setItem('cypher_voice_v2', JSON.stringify(vp)); setTimeout(() => speak('Good evening. All systems are ready.'), 150); }} className="gl-input rounded-lg px-2 py-1 text-[13px] flex-1 min-w-0">
                         <option value="system:">Automatic (best female on this PC)</option>
@@ -351,7 +364,7 @@ export default function NotchApp() {
                     <label className="flex items-center gap-2 text-[13px] text-white/75"><input type="checkbox" checked={startup} onChange={(e) => { setStartup(e.target.checked); api.win.setPref('startup', e.target.checked); }} /> Start with Windows</label>
                   </>
                 )}
-                <div className="flex gap-3 text-[12px] text-white/40"><span>Ctrl+Shift+Space talk</span><span>Esc stop</span>{version && <span>v{version}</span>}{api && <button className="ml-auto text-white/60 hover:text-white" onClick={() => api.win.quit()}>Quit Cypher</button>}</div>
+                <div className="flex gap-3 text-[12px] text-white/40"><span>{talkKey === 'F12' ? 'F12 (★ key)' : talkKey.replace('CommandOrControl', 'Ctrl')} talk</span><span>Esc stop</span>{version && <span>v{version}</span>}{api && <button className="ml-auto text-white/60 hover:text-white" onClick={() => api.win.quit()}>Quit Cypher</button>}</div>
               </div>
             )}
 
@@ -402,9 +415,27 @@ function IconBtn({ children, onClick, title, active }: { children: React.ReactNo
 
 function OrbDot({ color, level, active, size }: { color: string; level: number; active: boolean; size: number }) {
   const scale = 1 + level * 0.9;
+  const S = Math.ceil(size * 2.6);
+  const cv = useRef<HTMLCanvasElement>(null);
+  const act = useRef(active); act.current = active;
+  useEffect(() => {
+    const c = cv.current; const ctx = c?.getContext('2d'); if (!c || !ctx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    c.width = S * dpr; c.height = S * dpr;
+    let raf = 0, last = 0, T = 0, prev = performance.now();
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      if (now - last < 33) return; // ~30 fps keeps the battery happy
+      last = now; T += Math.min(0.1, (now - prev) / 1000) * (act.current ? 2.2 : 1); prev = now;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, S, S); ctx.translate(S / 2, S / 2);
+      drawAGRing(ctx, size, T, act.current ? 1.25 : 1);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [size, S]);
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
-      <div className={`ag-halo${active ? ' fast' : ''}`}><i className="glow" /><i /></div>
+      <canvas ref={cv} style={{ position: 'absolute', left: '50%', top: '50%', width: S, height: S, transform: 'translate(-50%,-50%)', pointerEvents: 'none' }} />
       <div className="absolute inset-0 rounded-full" style={{ background: `radial-gradient(circle at 35% 30%, #fff, ${color} 62%, transparent 80%)`, boxShadow: `0 0 ${active ? 10 : 4}px ${color}`, transform: `scale(${scale})`, transition: 'transform 70ms linear, box-shadow .3s' }} />
     </div>
   );
